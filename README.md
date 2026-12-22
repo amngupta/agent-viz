@@ -28,7 +28,7 @@ The first load reads your history, which takes around 10 seconds per gigabyte. A
 
 | On the map | In Claude Code |
 |---|---|
-| Area | A project folder. Subfolders and worktrees are grouped into their project |
+| Area | A project folder. Subfolders and worktrees are grouped into their project. **Shared agents** holds the ones in `~/.claude/agents`, which any project can use |
 | ◆ Agent | Your own sessions, each subagent type, and general helpers |
 | ● Run | One session, or one subagent run |
 | ◎ Routine | A scheduled task the desktop app runs on this computer |
@@ -80,7 +80,7 @@ It is developed on macOS. The Windows and Linux locations of the desktop app's r
 
 ## Privacy
 
-- It reads `~/.claude/projects`, the `.claude/agents` folder in your projects, and the desktop app's session and routine records. It never changes them.
+- It reads `~/.claude/projects`, the `.claude/agents` folders in your projects and home folder, and the desktop app's session and routine records. It never changes them.
 - agent-viz itself makes no network requests, and the page is only served to this computer (`127.0.0.1`).
 - The map shows session titles, one-line statuses, pending questions, subagent task names, agent descriptions, tool names, times and pull request links. Unless you use chat, prompts, replies, file contents and folder paths are left out. Titles and statuses can still be sensitive.
 - With `--chat`, messages go to Claude through your own Claude Code, and the page shows the recent messages of a session you continue. agent-viz keeps no copy of its own.
@@ -104,6 +104,8 @@ To rename, recolour or hide projects, or rename a tool, copy `config.example.jso
 Sessions that a schedule started are grouped apart from your own. If one asked you something and the schedule has run again since, it no longer counts as waiting.
 
 General-purpose subagents share one "helpers" group. To split it, give a project `helpers`: `{ "Link checks": "Check " }` groups those whose task starts with "Check ".
+
+Runs of a shared agent are listed under **Shared agents**, not under the project that started them. A line joins the agent to each project that used it. If a project has its own agent with the same name, that one is used and shown there instead.
 
 A project is named after its folder. If you renamed a project but not its folder, set the new name in `config.json`.
 

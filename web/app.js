@@ -36,6 +36,12 @@ CONNECTORS.forEach((c) => {
   D.routines.filter((r) => r.conns?.includes(c)).forEach((r) => links.push(['rt-' + r.id, 'cx-' + c]));
 });
 items.filter((i) => i.type === 'run').forEach((r) => links.push([r.id, r.parent]));
+// A shared agent is joined to each agent whose sessions started it, so you can see which projects use it.
+const SHARED = new Set(DEPTS.filter((d) => d.shared).map((d) => d.id));
+AG.filter((a) => SHARED.has(a.dept)).forEach((a) => {
+  const n = new Map(); D.runs.forEach((r) => { const by = r.agent === a.id && byId[r.session]?.parent; if (by) n.set(by, (n.get(by) || 0) + 1); });
+  a.usedBy = [...n].sort((x, y) => y[1] - x[1]); a.usedBy.forEach(([by]) => links.push([a.id, by]));
+});
 const runsOf = (d) => items.filter((i) => i.type === 'run' && i.dept === d);
 // core particle cloud (drawn around the core)
 const cloud = Array.from({ length: 420 }, () => { const r = Math.abs(gauss()) * 26, a = rnd() * 6.283; return { x: Math.cos(a) * r, y: Math.sin(a) * r * 0.9, z: (rnd() - 0.5) * 40, p: rnd() * 6.28 }; });
@@ -348,9 +354,10 @@ function frame(now) {
     DEPTS.forEach((d) => {
       let pts = items.filter((i) => i.dept === d.id && i.type === 'run'); const n = pts.length; if (!n) pts = items.filter((i) => i.dept === d.id);
       let mx = 0, my = 0; pts.forEach((i) => { mx += P[i.id][0]; my += P[i.id][1]; }); mx /= pts.length; my /= pts.length;
-      if (n < 60) { const all = items.filter((i) => i.dept === d.id), a = Math.atan2(my - chy0, mx - chx0), far = Math.max(...all.map((i) => (P[i.id][0] - chx0) * Math.cos(a) + (P[i.id][1] - chy0) * Math.sin(a))); mx = chx0 + Math.cos(a) * (far + 22 + 34 * Math.abs(Math.cos(a))); my = chy0 + Math.sin(a) * (far + 22); }
+      let out = []; // where a small area's label goes when its first spot is taken: further out, so it never covers its own agents
+      if (n < 60) { const all = items.filter((i) => i.dept === d.id), a = Math.atan2(my - chy0, mx - chx0), far = Math.max(...all.map((i) => (P[i.id][0] - chx0) * Math.cos(a) + (P[i.id][1] - chy0) * Math.sin(a))); mx = chx0 + Math.cos(a) * (far + 22 + 34 * Math.abs(Math.cos(a))); my = chy0 + Math.sin(a) * (far + 22); out = [22, 44, 66].map((o) => [Math.cos(a) * o * 2, Math.sin(a) * o]); }
       ctx.globalAlpha = flat * (S.area && S.area !== d.id ? 0.3 : 1);
-      label(`${d.name.toUpperCase()}  ${n}`, mx, my, '#ffffff', true, { dot: d.color, alts: [[0, 0], [0, -24], [0, 24], [0, -48], [0, 48], [60, 0], [-60, 0]] });
+      label(`${d.name.toUpperCase()}  ${n}`, mx, my, '#ffffff', true, { dot: d.color, alts: [[0, 0], ...out, [0, -24], [0, 24], [0, -48], [0, 48], [60, 0], [-60, 0]] });
     });
   }
   if (S.names) {
@@ -420,10 +427,11 @@ function select(id, fromPanel) {
   let h = `<button class="x" aria-label="Close">✕</button>`;
   if (it.type === 'agent') {
     const a = it.agent, rs = runs.filter((r) => r.parent === a.id).sort((x, y) => y.t - x.t), rts = items.filter((r) => r.type === 'routine' && r.parent === a.id);
-    h += `<div class="small" style="color:${it.color}">${esc(areaName(a.dept))} · ${{ main: 'main agent', specialist: 'specialist agent', helper: 'helpers' }[a.kind]}</div><h4>${esc(a.name)}</h4><div class="small muted" style="margin-bottom:8px">${esc(a.desc)}</div>`;
-    if (chat && !DEPTS.find((d) => d.id === a.dept).cloud) h += `<div class="acts" style="margin:0 0 10px">${btn('chatnew', a.dept, 'New chat in ' + esc(areaName(a.dept)), 'p')}</div>`;
+    h += `<div class="small" style="color:${it.color}">${esc(areaName(a.dept))} · ${{ main: 'main agent', specialist: SHARED.has(a.dept) ? 'used by any project' : 'specialist agent', helper: 'helpers' }[a.kind]}</div><h4>${esc(a.name)}</h4><div class="small muted" style="margin-bottom:8px">${esc(a.desc)}</div>`;
+    if (chat && !SHARED.has(a.dept) && !DEPTS.find((d) => d.id === a.dept).cloud) h += `<div class="acts" style="margin:0 0 10px">${btn('chatnew', a.dept, 'New chat in ' + esc(areaName(a.dept)), 'p')}</div>`;
     const w = rs.filter((r) => r.pending); if (w.length) h += `<div class="sec2">Waiting for you · ${w.length}</div>` + w.map((r) => row(r.id, r.label, ago(r.t))).join('');
     h += kv('Status', STATUS[a.status]) + kv(`Runs, last ${DAYS} days`, a.runs) + kv('Tools used', a.conns.join(', ') || 'none recorded');
+    if (a.usedBy?.length) h += `<div class="sec2">Used by</div>` + a.usedBy.map(([by, n]) => row(by, `${areaName(byId[by].dept)}: ${byId[by].label}`, n + (n === 1 ? ' run' : ' runs'))).join('');
     if (rts.length) h += `<div class="sec2">Routines</div>` + rts.map((r) => row(r.id, r.label, r.when)).join('');
     h += `<div class="sec2">Latest runs</div>` + (fold(rs).slice(0, 12).map(({ r, n }) => row(r.id, mark(r) + r.label + (n > 1 ? ` ×${n}` : ''), ago(r.t))).join('') || `<div class="muted small">No runs in the last ${DAYS} days.</div>`);
   } else if (it.type === 'run') {

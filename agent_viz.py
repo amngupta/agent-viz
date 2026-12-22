@@ -27,6 +27,8 @@ TOOL_NAMES = {'Claude_Browser': 'Browser', 'claude-in-chrome': 'Chrome', 'comput
 UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f-]{27}$')
 
 
+SHARED = 'shared'  # the area for agents in ~/.claude/agents, which every project can use
+
 # ── small helpers ────────────────────────────────────────────────────────────
 def short(text, n=160):
     text = ' '.join(str(text or '').split())
@@ -274,6 +276,17 @@ def add_cloud(data, cloud, now, days, config=None, places=None):
     return data
 
 
+def agent_files(folder):
+    """{agent name: description} for the agent files in a folder."""
+    out = {}
+    for f in sorted(Path(folder).glob('*.md')):
+        try: head = f.read_text(encoding='utf-8', errors='ignore')[:4000]
+        except OSError: continue
+        name, desc = (re.search(rf'^{k}:\s*(.+)$', head, re.M) for k in ('name', 'description'))
+        out[name[1].strip().strip('"\'') if name else f.stem] = short(desc[1].strip().strip('"\'') if desc else '', 200)
+    return out
+
+
 # ── putting it together ──────────────────────────────────────────────────────
 def collect(days=14, config=None, claude_dir=None, app_dir=None, home=None, now=None, private=None):
     """The map's data. Folder paths are only put in `private`, for chat."""
@@ -315,12 +328,18 @@ def collect(days=14, config=None, claude_dir=None, app_dir=None, home=None, now=
     def scheduled(aid):
         root = agents[aid]['area']
         return agent(root, 'scheduled', projects.name(root) + ' scheduled tasks', 'main', 'Sessions that a schedule on this computer started')
+    # A project's own agent wins over a shared one with the same name, as in Claude Code.
+    shared, own = agent_files(claude_dir / 'agents'), {}
+    def owned(root):
+        if root not in own: own[root] = {} if Path(root) / '.claude' == claude_dir else agent_files(Path(root) / '.claude/agents')
+        return own[root]
     def specialist(root, kind, title=''):
         key = kind.split(':')[-1]
         if kind in HELPERS:
             for name, start in projects.helpers(root).items():
                 if title.startswith(str(start)): return agent(root, 'helpers/' + name, short(name, 40), 'helper', f'Subagent runs whose task starts with "{start}"')
         if kind in HELPERS: return agent(root, 'helpers', projects.name(root) + ' helpers', 'helper', 'General-purpose subagents Claude starts for side work')
+        if kind in shared and kind not in owned(root): root = SHARED
         return agent(root, 'agent/' + key, nice(key), 'specialist')
 
     # 1. Sessions known to the desktop app: these carry a status and a question.
@@ -386,26 +405,28 @@ def collect(days=14, config=None, claude_dir=None, app_dir=None, home=None, now=
 
     # 4. Keep the busiest projects, and list agents defined in them but not used lately.
     count = defaultdict(int)
-    for x in runs + routines: count[agents[x['agent']]['area']] += 1
+    for x in runs + routines:
+        if agents[x['agent']]['area'] != SHARED: count[agents[x['agent']]['area']] += 1
     roots = sorted(count, key=lambda r: -count[r])
     kept, left_out = roots[:MAX_PROJECTS], len(roots[MAX_PROJECTS:])
     for root in kept:
-        for f in sorted(Path(root).glob('.claude/agents/*.md')):
-            m = re.search(r'^description:\s*(.+)$', f.read_text(encoding='utf-8', errors='ignore')[:4000], re.M)
-            aid = specialist(root, f.stem)
-            agents[aid]['desc'] = agents[aid]['desc'] or short(m[1].strip('"\'') if m else '', 200)
+        for name, desc in owned(root).items():
+            aid = specialist(root, name); agents[aid]['desc'] = agents[aid]['desc'] or desc
+    for name, desc in shared.items(): agents[agent(SHARED, 'agent/' + name, nice(name), 'specialist')]['desc'] = desc
     # Page ids are p1, p2… so folder paths never leave this script.
     ids = {root: f'p{i + 1}' for i, root in enumerate(kept)}
+    places = {p: root for root, p in ids.items()}
+    if shared: ids[SHARED] = SHARED
     used = {x['agent'] for x in runs + routines}
     keep = {a['id'] for a in agents.values() if a['area'] in ids and (a['id'] in used or a['kind'] == 'specialist' or a['id'].endswith(':main'))}
-    if private is not None: private.update(places={p: root for root, p in ids.items()}, sessions=sources)
+    if private is not None: private.update(places=places, sessions=sources)
     swap = lambda aid: ids[agents[aid]['area']] + aid[len(agents[aid]['area']):]
     seen, labels = defaultdict(int), {}
     for r in kept: seen[projects.name(r)] += 1
     for r in kept: labels[r] = projects.name(r) if seen[projects.name(r)] == 1 else '/'.join(r.split('/')[-2:])
     order = {'main': 0, 'specialist': 1, 'helper': 2}
     return dict(generated=now, days=days, left_out=left_out, desktop=bool(records),
-        areas=[dict(id=ids[r], name=short(labels[r], 24), color=projects.color(r) or COLORS[i]) for i, r in enumerate(kept)],
+        areas=[dict(id=ids[r], name=short(labels[r], 24), color=projects.color(r) or COLORS[i]) for i, r in enumerate(kept)] + ([dict(id=SHARED, name='Shared agents', color='#dbe6ff', shared=True)] if shared else []),
         agents=[{**a, 'id': swap(a['id']), 'area': ids[a['area']], 'conns': sorted(t for t in tools[a['id']] if t)} for a in sorted(agents.values(), key=lambda a: (order[a['kind']], a['name'])) if a['id'] in keep],
         runs=[{**r, 'agent': swap(r['agent'])} for r in sorted(runs, key=lambda r: -r['t']) if r['agent'] in keep],
         routines=[{**r, 'agent': swap(r['agent'])} for r in routines if r['agent'] in keep])

@@ -38,6 +38,17 @@ class Collect(Fixture):
         self.assertIn('Unused one', names); self.assertEqual(names['Test writer']['desc'], 'Writes tests')
         self.assertEqual(names['shop sessions']['conns'], ['Github'])
         self.assertNotIn('SECRET', json.dumps(d)); self.assertNotIn(str(self.home), json.dumps(d))
+    def test_shared_agents_have_their_own_area(self):
+        (self.claude / 'agents').mkdir(parents=True)
+        for n in ('ui-check', 'test-writer', 'idle-one'): (self.claude / f'agents/{n}.md').write_text(f'---\nname: {n}\ndescription: Shared {n}\n---\n')
+        use = lambda i, k: dict(type='assistant', timestamp=iso(1), message=dict(content=[dict(type='tool_use', id=i, name='Agent', input=dict(prompt='x', subagent_type=k, description=k + i))]))
+        self.transcript('a', self.shop, [use('1', 'ui-check'), use('2', 'test-writer')]); self.transcript('b', self.home / 'code/other', [use('3', 'ui-check'), use('4', 'test-writer')])
+        self.transcript('c', self.home, [use('5', 'ui-check')])
+        private = {}; d = av.collect(14, {}, self.claude, self.app, self.home, NOW, private); area = {a['id']: a['area'] for a in d['agents']}
+        self.assertEqual([a['name'] for a in d['areas'] if a.get('shared')], ['Shared agents']); self.assertNotIn('shared', private['places'])
+        self.assertEqual({a['id']: a['desc'] for a in d['agents'] if a['area'] == 'shared'}, {f'shared:agent/{n}': f'Shared {n}' for n in ('ui-check', 'test-writer', 'idle-one')})
+        self.assertEqual({r['title']: area[r['agent']] == 'shared' for r in d['runs'] if r['kind'] == 'subagent'}, {'ui-check1': True, 'test-writer2': False, 'ui-check3': True, 'test-writer4': True, 'ui-check5': True})
+        self.assertNotIn(str(self.home), json.dumps(d))
     def test_subfolders_and_worktrees_join_their_project(self):
         self.transcript('a', self.shop / 'web'); self.transcript('b', self.shop / '.claude/worktrees/quiet-fox'); self.transcript('c', self.home / 'code/other')
         d = self.collect()
