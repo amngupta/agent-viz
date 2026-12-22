@@ -122,7 +122,7 @@ function go(id) { current = id; line(''); draw(); $('c-log').scrollTop = $('c-lo
 const waiting = D.runs.filter((r) => r.status === 'waiting').length;
 $('stabs').hidden = false; $('s-badge').hidden = !waiting; $('s-badge').textContent = waiting;
 $('stabs').addEventListener('click', (e) => { const b = e.target.closest('[data-side]'); if (b) show(b.dataset.side); });
-$('c-place').innerHTML = D.areas.map((a) => `<option value="${esc(a.place || a.id)}" data-area="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+$('c-place').innerHTML = D.areas.filter((a) => !a.cloud).map((a) => `<option value="${esc(a.place || a.id)}" data-area="${esc(a.id)}">${esc(a.name)}</option>`).join('');
 $('c-pick').addEventListener('change', (e) => go(e.target.value || null));
 $('c-new').addEventListener('click', () => { go(null); $('c-text').focus(); });
 $('c-close').addEventListener('click', () => act('close', { chat: current }));

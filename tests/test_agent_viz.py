@@ -61,6 +61,17 @@ class Collect(Fixture):
         d = self.collect(); self.assertEqual(len(d['runs']), 1)
         self.assertEqual((d['runs'][0]['status'], d['runs'][0]['ask']), ('waiting', 'Open a PR?')); self.assertEqual(d['routines'][0]['when'], 'Daily 02:00')
 
+class Cloud(unittest.TestCase):
+    raw = 'HTTP 200\n' + json.dumps(dict(data=[dict(id='t1', name='Digest', enabled=True, cron_expression='CRON_TZ=Asia/Dubai 0 8 * * 1-5', next_run_at='2026-01-16T04:00:00Z', last_fired_at=iso(8), last_run=dict(status='X_FAILED'), derived_state=dict(prompt='SECRET')),
+        dict(id='t2', name='Old', enabled=False, cron_expression='0 5 * * 0', next_run_at='2026-01-18T05:00:00Z', last_fired_at=iso(24 * 90))])) + '\n\nnote'
+    def test_import_keeps_names_and_times_only(self):
+        c = av.slim_cloud(self.raw, NOW); self.assertNotIn('SECRET', json.dumps(c)); self.assertIsNone(av.slim_cloud('nothing here', NOW)); self.assertIsNone(av.slim_cloud('{"a":1}', NOW))
+        d = av.add_cloud(dict(areas=[], agents=[], runs=[], routines=[]), c, NOW, 14)
+        self.assertEqual([(r['when'], r['enabled'], bool(r['next'])) for r in d['routines']], [('Mon–Fri 08:00 (Dubai)', True, True), ('Sun 05:00 (UTC)', False, False)])
+        self.assertEqual([(r['title'], r['status']) for r in d['runs']], [('Digest', 'failed')])
+    def test_nothing_imported_changes_nothing(self):
+        self.assertEqual(av.add_cloud(dict(areas=[]), None, NOW, 14), dict(areas=[]))
+
 class Places(unittest.TestCase):
     def test_temporary_folders_are_left_out(self):
         p = av.Projects('/nowhere/home', {})

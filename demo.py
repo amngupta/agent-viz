@@ -2,7 +2,7 @@
 import random, time
 
 PROJECTS = [('p1', 'Lantern shop', '#5b8cff', 1.0), ('p2', 'Trail guide app', '#b08cff', .55), ('p3', 'Recipe archive', '#ff6b8a', .35),
-            ('p4', 'Garden sensors', '#22c3b6', .3), ('p5', 'Thesis notes', '#f6c453', .15)]
+            ('p4', 'Garden sensors', '#22c3b6', .3), ('p5', 'Thesis notes', '#f6c453', .15), ('cloud', 'Claude cloud', '#8fd3ff', .1)]
 AGENTS = [('p1', 'main', 'Lantern shop sessions', 'main', ['Browser', 'Stripe']), ('p1', 'group/storefront', 'Storefront', 'main', ['Figma', 'Browser']),
           ('p1', 'agent/test-writer', 'Test writer', 'specialist', []), ('p1', 'agent/reviewer', 'Code reviewer', 'specialist', ['GitHub']),
           ('p1', 'agent/copy-editor', 'Copy editor', 'specialist', ['Google Docs']), ('p1', 'helpers', 'Lantern shop helpers', 'helper', ['Web search']),
@@ -10,10 +10,11 @@ AGENTS = [('p1', 'main', 'Lantern shop sessions', 'main', ['Browser', 'Stripe'])
           ('p2', 'agent/accessibility', 'Accessibility', 'specialist', []), ('p2', 'helpers', 'Trail guide app helpers', 'helper', []),
           ('p3', 'main', 'Recipe archive sessions', 'main', ['Google Drive']), ('p3', 'agent/importer', 'Importer', 'specialist', ['Google Drive']),
           ('p4', 'main', 'Garden sensors sessions', 'main', ['Terminal']), ('p4', 'agent/data-checker', 'Data checker', 'specialist', ['Supabase']),
-          ('p5', 'main', 'Thesis notes sessions', 'main', ['Web search', 'Google Docs'])]
+          ('p5', 'main', 'Thesis notes sessions', 'main', ['Web search', 'Google Docs']),
+          ('cloud', 'main', 'Cloud schedules', 'main', [])]
 TITLES = {'p1': ['Speed up checkout', 'Fix the gift-wrap total', 'Add a returns page', 'Tidy product photos', 'Update shipping rules'],
           'p2': ['Offline maps', 'Fix the elevation chart', 'New onboarding', 'Trim app size'], 'p3': ['Import handwritten cards', 'Merge duplicate recipes', 'Search by ingredient'],
-          'p4': ['Soil moisture alerts', 'Replace the logger', 'Weekly garden report'], 'p5': ['Outline chapter two', 'Check citations']}
+          'p4': ['Soil moisture alerts', 'Replace the logger', 'Weekly garden report'], 'p5': ['Outline chapter two', 'Check citations'], 'cloud': []}
 WORK = ['Check edge cases', 'Review the change', 'Read the module', 'Write missing tests', 'Compare options', 'Summarise findings', 'Look for regressions']
 DONE = ['Merged and live', 'Tests pass; nothing left to do', 'Draft written, not yet reviewed', 'Fix confirmed in the browser']
 ASKS = [('p1', 2, 'Fix the gift-wrap total', 'Fix ready; waiting for a go-ahead', 'The fix is ready. Should I open a pull request, or do you want to try it first?'),
@@ -21,7 +22,9 @@ ASKS = [('p1', 2, 'Fix the gift-wrap total', 'Fix ready; waiting for a go-ahead'
         ('p4', 30, 'Replace the logger', 'Old readings not yet moved', 'Can I delete the old readings once the copy is checked?'),
         ('p3', 210, 'Merge duplicate recipes', '14 pairs need a decision', 'Which version should win when both have notes?')]
 ROUTINES = [('nightly-tests', 'p1', 'Nightly test run', 'Daily 02:00', 24), ('stock-check', 'p1', 'Low stock check', 'Mon–Fri 09:00', 24),
-            ('garden-report', 'p4', 'Weekly garden report', 'Sun 18:00', 168)]
+            ('garden-report', 'p4', 'Weekly garden report', 'Sun 18:00', 168),
+            ('morning-news', 'cloud', 'Morning trail news', 'Daily 07:00 (London)', 24), ('order-digest', 'cloud', 'Shop order digest', 'Mon–Fri 17:00 (London)', 24),
+            ('reading-list', 'cloud', 'Weekend reading list', 'Sat 09:00 (London)', 168)]
 
 def demo_data():
     rnd, now, H = random.Random(7), time.time() * 1000, 36e5
@@ -30,7 +33,7 @@ def demo_data():
     for i, (area, hours, title, detail, ask) in enumerate(ASKS):
         runs.append(dict(id=f'ask{i}', agent=f'{area}:main', t=now - hours * H, kind='session', title=title, status='waiting', detail=detail, ask=ask, turns=rnd.randint(4, 30)))
     for area, key, name, kind, _ in AGENTS:
-        if kind != 'main': continue
+        if kind != 'main' or area == 'cloud': continue
         for i in range(int(4 + 14 * share[area])):
             runs.append(dict(id=f'{area}-{key}-{i}', agent=f'{area}:{key}', t=when(), kind='session', title=rnd.choice(TITLES[area]), status='review' if i == 1 else 'done', detail=rnd.choice(DONE), ask='', turns=rnd.randint(2, 40)))
     for rid, area, *_, every in ROUTINES:
@@ -42,7 +45,7 @@ def demo_data():
         for i in range(int(8 + rnd.randint(14, 34) * share[area] * (1.6 if kind == 'helper' else 1))):
             p = rnd.choice(parents[area])
             runs.append(dict(id=f'{area}-{key}-{i}', agent=f'{area}:{key}', t=max(now - 13.9 * 24 * H, p['t'] - rnd.random() * 2 * H), kind='subagent', title=rnd.choice(WORK), status='failed' if rnd.random() < .02 else 'done', mins=rnd.randint(1, 25), session=p['id']))
-    return dict(generated=now, days=14, left_out=0, desktop=True, demo=True, areas=[dict(id=p[0], name=p[1], color=p[2]) for p in PROJECTS],
+    return dict(generated=now, days=14, left_out=0, desktop=True, demo=True, areas=[dict(id=p[0], name=p[1], color=p[2], cloud=p[0] == 'cloud') for p in PROJECTS],
         agents=[dict(id=f'{a[0]}:{a[1]}', area=a[0], name=a[2], kind=a[3], desc='An invented agent for the demo', conns=a[4]) for a in AGENTS],
         runs=sorted(runs, key=lambda r: -r['t']),
         routines=[dict(id=r[0], agent=f'{r[1]}:main', title=r[2], when=r[3], enabled=True, next=now + (r[4] - 5) * H, last=now - 5 * H) for r in ROUTINES])

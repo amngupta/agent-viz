@@ -79,7 +79,8 @@ const LAYOUTS = {
       runs.forEach((r, i) => { const rr = 5.6 * spread * Math.sqrt(i + 4), a = i * 2.39996; P[r.id] = [c[0] + Math.cos(a) * rr, c[1] + Math.sin(a) * rr, 0]; });
       const ags = AG.filter((a) => a.dept === d.id), edge = 5.6 * spread * Math.sqrt(runs.length + 4);
       ags.forEach((a, i) => { const ang = s.mid + Math.PI + (i - (ags.length - 1) / 2) * 0.32; P[a.id] = [c[0] + Math.cos(ang) * (edge + 14), c[1] + Math.sin(ang) * (edge + 14), 0]; });
-      items.filter((i) => i.type === 'routine' && i.dept === d.id).forEach((t, i) => { const ang = s.mid + (i - 0.5) * 0.45; P[t.id] = [c[0] + Math.cos(ang) * (edge + 18), c[1] + Math.sin(ang) * (edge + 18), 0]; });
+      const rts = items.filter((i) => i.type === 'routine' && i.dept === d.id), step = Math.min(0.45, 4 / rts.length); // spread evenly on the outer side
+      rts.forEach((t, i) => { const ang = s.mid + (i - (rts.length - 1) / 2) * step; P[t.id] = [c[0] + Math.cos(ang) * (edge + 18), c[1] + Math.sin(ang) * (edge + 18), 0]; });
     });
     const cx = items.filter((i) => i.type === 'connector');
     cx.forEach((c, i) => { P[c.id] = pol(95 * spread, (i + 0.5) * Math.PI * 2 / cx.length); });
@@ -417,7 +418,7 @@ function select(id, fromPanel) {
   if (it.type === 'agent') {
     const a = it.agent, rs = runs.filter((r) => r.parent === a.id).sort((x, y) => y.t - x.t), rts = items.filter((r) => r.type === 'routine' && r.parent === a.id);
     h += `<div class="small" style="color:${it.color}">${esc(areaName(a.dept))} · ${{ main: 'main agent', specialist: 'specialist agent', helper: 'helpers' }[a.kind]}</div><h4>${esc(a.name)}</h4><div class="small muted" style="margin-bottom:8px">${esc(a.desc)}</div>`;
-    if (chat) h += `<div class="acts" style="margin:0 0 10px">${btn('chatnew', a.dept, 'New chat in ' + esc(areaName(a.dept)), 'p')}</div>`;
+    if (chat && !DEPTS.find((d) => d.id === a.dept).cloud) h += `<div class="acts" style="margin:0 0 10px">${btn('chatnew', a.dept, 'New chat in ' + esc(areaName(a.dept)), 'p')}</div>`;
     const w = rs.filter((r) => r.pending); if (w.length) h += `<div class="sec2">Waiting for you · ${w.length}</div>` + w.map((r) => row(r.id, r.label, ago(r.t))).join('');
     h += kv('Status', STATUS[a.status]) + kv(`Runs, last ${DAYS} days`, a.runs) + kv('Tools used', a.conns.join(', ') || 'none recorded');
     if (rts.length) h += `<div class="sec2">Routines</div>` + rts.map((r) => row(r.id, r.label, r.when)).join('');
@@ -440,7 +441,7 @@ function select(id, fromPanel) {
   } else if (it.type === 'connector') {
     h += `<div class="small muted">Tool</div><h4>${esc(it.label)}</h4><div class="sec2">Used in the last ${DAYS} days by</div>` + links.filter(([, b]) => b === it.id).map(([a]) => row(a, byId[a].label, areaName(byId[a].dept))).join('');
   } else {
-    h += `<div class="small muted">Everything on this computer</div><h4>Claude</h4>` + DEPTS.map((d) => { const n = runsOf(d.id), w = n.filter((r) => r.pending).length; return `<div class="k"><span><i class="sw" style="background:${d.color}"></i>${esc(d.name)}</span><span>${n.length} runs${w ? ` · <span class="amber">${w} waiting</span>` : ''}</span></div>`; }).join('') + `<div class="small muted" style="margin-top:10px">Covers Claude Code sessions on this computer over ${DAYS} days. Chats on claude.ai and cloud sessions are not included.${D.left_out ? ` ${D.left_out} quieter projects are not shown.` : ''}</div>`;
+    h += `<div class="small muted">Everything on this computer</div><h4>Claude</h4>` + DEPTS.map((d) => { const n = runsOf(d.id), w = n.filter((r) => r.pending).length; return `<div class="k"><span><i class="sw" style="background:${d.color}"></i>${esc(d.name)}</span><span>${n.length} runs${w ? ` · <span class="amber">${w} waiting</span>` : ''}</span></div>`; }).join('') + `<div class="small muted" style="margin-top:10px">Covers Claude Code sessions on this computer over ${DAYS} days. Chats on claude.ai and other cloud sessions are not included.${D.left_out ? ` ${D.left_out} quieter projects are not shown.` : ''}</div>`;
   }
   c.innerHTML = h;
   if (S.view === 'timeline') { // slide the rows clear of the card, and back when it closes

@@ -200,6 +200,41 @@ def cron_words(expr):
     except IndexError: return expr
 
 
+# ── cloud schedules ──────────────────────────────────────────────────────────
+# They live in your Claude account, which this script never contacts. Claude can list
+# them for you; --import-cloud keeps only their names, times and last result.
+def slim_cloud(text, now):
+    start = text.find('{')
+    try: data = json.JSONDecoder().raw_decode(text[start:])[0]['data'] if start >= 0 else None
+    except (ValueError, KeyError, TypeError): data = None
+    if not isinstance(data, list): return None
+    out = []
+    for t in data:
+        if not isinstance(t, dict) or not t.get('id'): continue
+        run = t.get('last_run') or {}
+        out.append(dict(id=str(t['id']), name=short(t.get('name') or 'Untitled', 90), enabled=t.get('enabled') is True, cron=str(t.get('cron_expression') or ''),
+            next=t.get('next_run_at'), last=t.get('last_fired_at'), failed='FAIL' in str(run.get('status', '')).upper()))
+    return dict(updated=now, schedules=out)
+
+def add_cloud(data, cloud, now, days):
+    """Adds the imported schedules to the map as an area of their own."""
+    rows = [r for r in (cloud or {}).get('schedules', []) if isinstance(r, dict) and r.get('id')]
+    if not rows: return data
+    who, seen = 'cloud:main', datetime.fromtimestamp(cloud['updated'] / 1000).strftime('%d %b %H:%M').lstrip('0')
+    data['areas'].append(dict(id='cloud', name='Claude cloud', color='#8fd3ff', cloud=True))
+    data['agents'].append(dict(id=who, area='cloud', name='Cloud schedules', kind='main', desc=f'Schedules that run in your Claude account, as of {seen}', conns=[]))
+    for r in rows:
+        zone, cron = re.match(r'(?:CRON_TZ=(\S+)\s+)?(.*)', r.get('cron') or '').groups()
+        last, nxt = ms(r['last']) if r.get('last') else None, ms(r['next']) if r.get('next') else None
+        data['routines'].append(dict(id=r['id'], agent=who, title=r['name'], enabled=bool(r.get('enabled')), last=last, next=nxt if r.get('enabled') else None,
+            when=f"{cron_words(cron)} ({(zone or 'UTC').split('/')[-1].replace('_', ' ')})" if cron else 'Once'))
+        if last and last >= now - days * 864e5:
+            data['runs'].append(dict(id='run-' + r['id'], agent=who, t=last, kind='session', title=r['name'], status='failed' if r.get('failed') else 'unknown', routine=r['id'], ask='',
+                detail='The last cloud run failed' if r.get('failed') else 'Started on schedule in the cloud'))
+    data['runs'].sort(key=lambda r: -r['t'])
+    return data
+
+
 # ── putting it together ──────────────────────────────────────────────────────
 def collect(days=14, config=None, claude_dir=None, app_dir=None, home=None, now=None, private=None):
     """The map's data. Folder paths are only put in `private`, for chat."""
@@ -373,6 +408,7 @@ def main_cli(argv=None):
     ap.add_argument('--port', type=int, default=8790)
     ap.add_argument('--chat', action='store_true', help='add a chat box that runs Claude Code on this computer')
     ap.add_argument('--config', default=str(HERE / 'config.json'), help='optional settings file')
+    ap.add_argument('--import-cloud', metavar='FILE', help='add cloud schedules that Claude listed for you, then stop')
     ap.add_argument('--no-open', action='store_true', help="don't open the browser")
     ap.add_argument('--export', metavar='FOLDER', help='write the page and its data to a folder, then stop')
     a = ap.parse_args(argv)
@@ -380,11 +416,18 @@ def main_cli(argv=None):
     config = load(a.config, {}) if os.path.exists(a.config) else {}
     if not isinstance(config, dict): ap.error(f'{a.config} is not a valid JSON object')
     if os.path.exists(a.config) and load(a.config) is None: ap.error(f'{a.config} is not valid JSON')
+    cloud_file = Path(a.config).parent / 'cloud.json'
+    if a.import_cloud:
+        try: cloud = slim_cloud(Path(a.import_cloud).read_text(encoding='utf-8'), time.time() * 1000)
+        except OSError as e: ap.error(f'{a.import_cloud}: {e.strerror}')
+        if cloud is None: ap.error('that file does not hold a list of cloud schedules')
+        cloud_file.write_text(json.dumps(cloud, ensure_ascii=False, indent=1), encoding='utf-8')
+        print(f"Saved the names and times of {len(cloud['schedules'])} cloud schedules. Refresh the map to see them."); return
     chats = None
     if a.demo:
         from demo import demo_data as read  # its chat is a script inside the page
     else:
-        read = lambda private=None: collect(a.days, config, private=private)
+        read = lambda private=None: add_cloud(collect(a.days, config, private=private), load(cloud_file), time.time() * 1000, a.days)
         if a.chat and not a.export: chats = chat.Chats()
     def get_data():
         if not chats: return read()

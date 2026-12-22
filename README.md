@@ -52,6 +52,14 @@ This adds a chat panel next to the map. Pick a project, write a message, and Cla
 
 Chat is off unless you ask for it, because it lets the page start work on your computer. Requests from other websites are refused, but any program or person that can open pages on this computer's `127.0.0.1` could use it, so don't turn it on on a shared computer.
 
+## Cloud schedules
+
+Schedules that run in your Claude account aren't stored on your computer, and agent-viz never signs in to your account. Claude can list them for you, though. In a Claude Code session, ask:
+
+> List my cloud scheduled tasks with the RemoteTrigger tool, save the raw result to a file, run `python3 agent_viz.py --import-cloud FILE` in the agent-viz folder, then delete the file.
+
+agent-viz keeps only each schedule's name, times and last result, in `cloud.json` next to your settings. The prompts are dropped. It's a snapshot, so ask again when your schedules change.
+
 ## What works where
 
 | | Terminal only | With the Claude desktop app |
@@ -60,7 +68,7 @@ Chat is off unless you ask for it, because it lets the page start work on your c
 | Chat (`--chat`) | Yes | Yes, with the `claude` command installed too |
 | Status, "Waiting for you", routines | No | Yes |
 
-It is developed on macOS. The Windows and Linux locations of the desktop app's records are a best guess: please open an issue if yours differ. Chats on claude.ai and cloud sessions are not included.
+It is developed on macOS. The Windows and Linux locations of the desktop app's records are a best guess: please open an issue if yours differ. Chats on claude.ai and other cloud sessions are not included.
 
 ## Privacy
 
@@ -78,6 +86,7 @@ It is developed on macOS. The Windows and Linux locations of the desktop app's r
 | `--days 30` | Look further back (1 to 90, default 14) |
 | `--port 9000` | Use another port (default 8790) |
 | `--export FOLDER` | Write the page and its data to a folder, then stop |
+| `--import-cloud FILE` | Add cloud schedules that Claude listed for you |
 | `--no-open` | Don't open the browser |
 
 To rename, recolour or hide projects, or rename a tool, copy `config.example.json` to `config.json` and edit it. The map shows the 12 busiest projects.

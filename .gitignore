@@ -1,4 +1,5 @@
 config.json
+cloud.json
 data.json
 export/
 __pycache__/

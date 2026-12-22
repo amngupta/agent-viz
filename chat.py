@@ -188,7 +188,8 @@ class Chats:
     def learn(self, data, private):
         """Adds what the page needs to `data`; folder paths stay in this process."""
         for a in data['areas']:
-            root = private['places'][a['id']]
+            root = private['places'].get(a['id'])
+            if not root: continue  # the cloud has no folder here
             a['place'] = hmac.new(self.token.encode(), root.encode(), hashlib.sha256).hexdigest()[:16]
             self.places[a['place']] = (a['name'], root)
         by_agent = {a['id']: next(x['name'] for x in data['areas'] if x['id'] == a['area']) for a in data['agents']}
