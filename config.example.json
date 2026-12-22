@@ -1,7 +1,8 @@
 {
   "projects": {
-    "~/code/my-shop": { "name": "Shop", "color": "#5b8cff" }
+    "~/code/my-shop": { "name": "Shop", "color": "#5b8cff", "helpers": { "Link checks": "Check " } }
   },
+  "cloud": { "chan_example": "~/code/my-shop", "trig_example": "House move" },
   "hide": ["~/code/private-project"],
   "tools": { "my-mcp-server": "Warehouse" }
 }

@@ -161,6 +161,11 @@ class Projects:
             if self.full(p) == root and c.get('name'): return c['name']
         return 'Home folder' if root == self.home else root.split('/')[-1]
 
+    def helpers(self, root):
+        """Named groups for general-purpose subagents: {"Strategy runs": "Run "} takes those whose task starts with "Run "."""
+        found = next((c.get('helpers') for p, c in self.conf.items() if self.full(p) == root), None)
+        return found if isinstance(found, dict) else {}
+
     def color(self, root):
         return next((c['color'] for p, c in self.conf.items() if self.full(p) == root and re.fullmatch(r'#[0-9a-fA-F]{6}', c.get('color', ''))), None)
 
@@ -202,7 +207,8 @@ def cron_words(expr):
 
 # ── cloud schedules ──────────────────────────────────────────────────────────
 # They live in your Claude account, which this script never contacts. Claude can list
-# them for you; --import-cloud keeps only their names, times and last result.
+# them for you; --import-cloud keeps only their names, times, last result and the ID of
+# the claude.ai project they belong to, so "cloud" in config.json can say where each goes.
 def slim_cloud(text, now):
     start = text.find('{')
     try: data = json.JSONDecoder().raw_decode(text[start:])[0]['data'] if start >= 0 else None
@@ -213,17 +219,38 @@ def slim_cloud(text, now):
         if not isinstance(t, dict) or not t.get('id'): continue
         run = t.get('last_run') or {}
         out.append(dict(id=str(t['id']), name=short(t.get('name') or 'Untitled', 90), enabled=t.get('enabled') is True, cron=str(t.get('cron_expression') or ''),
+            group=str(t.get('hearth_channel_id') or t.get('chat_project_id') or ''),
             next=t.get('next_run_at'), last=t.get('last_fired_at'), failed='FAIL' in str(run.get('status', '')).upper()))
     return dict(updated=now, schedules=out)
 
-def add_cloud(data, cloud, now, days):
-    """Adds the imported schedules to the map as an area of their own."""
+def live_schedules(cloud):
+    """The imported schedules, without paused copies of one that is still active."""
     rows = [r for r in (cloud or {}).get('schedules', []) if isinstance(r, dict) and r.get('id')]
+    on = [r for r in rows if r.get('enabled')]
+    return [r for r in rows if r.get('enabled') or not any(o.get('cron') == r.get('cron') and str(r.get('name')).startswith(str(o.get('name'))) for o in on)]
+
+def add_cloud(data, cloud, now, days, config=None, places=None):
+    """Puts each imported schedule under the project it belongs to."""
+    rows, config = live_schedules(cloud), config or {}
     if not rows: return data
-    who, seen = 'cloud:main', datetime.fromtimestamp(cloud['updated'] / 1000).strftime('%d %b %H:%M').lstrip('0')
-    data['areas'].append(dict(id='cloud', name='Claude cloud', color='#8fd3ff', cloud=True))
-    data['agents'].append(dict(id=who, area='cloud', name='Cloud schedules', kind='main', desc=f'Schedules that run in your Claude account, as of {seen}', conns=[]))
+    seen, projects = datetime.fromtimestamp(cloud['updated'] / 1000).strftime('%d %b %H:%M').lstrip('0'), Projects(Path.home(), config)
+    folders, where, made = {root: p for p, root in (places or {}).items()}, config.get('cloud', {}), {}
+    def spot(r):
+        """The agent a schedule belongs to: config names a project folder, or any other title for an area of its own."""
+        to = str(where.get(r['id']) or where.get(r.get('group')) or '')
+        path = projects.full(to) if to.startswith(('~', '/')) else ''
+        name = projects.name(path) if path else to or 'Claude cloud'
+        if name not in made:
+            area = folders.get(path)
+            if not area:
+                area, used = f'cloud{len(made)}', {a['color'] for a in data['areas']}
+                color = projects.color(path) if path else None
+                data['areas'].append(dict(id=area, name=short(name, 24), color=color or ('#8fd3ff' if not to else next((c for c in COLORS if c not in used), '#8fd3ff')), cloud=True))
+            made[name] = f'{area}:cloud'
+            data['agents'].append(dict(id=made[name], area=area, name='Cloud schedules' if not to else f'{name} in the cloud', kind='main', desc=f'Schedules that run in your Claude account, as of {seen}', conns=[]))
+        return made[name]
     for r in rows:
+        who = spot(r)
         zone, cron = re.match(r'(?:CRON_TZ=(\S+)\s+)?(.*)', r.get('cron') or '').groups()
         last, nxt = ms(r['last']) if r.get('last') else None, ms(r['next']) if r.get('next') else None
         data['routines'].append(dict(id=r['id'], agent=who, title=r['name'], enabled=bool(r.get('enabled')), last=last, next=nxt if r.get('enabled') else None,
@@ -273,22 +300,33 @@ def collect(days=14, config=None, claude_dir=None, app_dir=None, home=None, now=
         root, group = spot
         return agent(root, 'group/' + group, nice(group), 'main', f'Sessions in the {group} folder') if group else \
             agent(root, 'main', projects.name(root) + ' sessions', 'main', 'Your direct sessions with Claude in this project')
-    def specialist(root, kind):
+    def scheduled(aid):
+        root = agents[aid]['area']
+        return agent(root, 'scheduled', projects.name(root) + ' scheduled tasks', 'main', 'Sessions that a schedule on this computer started')
+    def specialist(root, kind, title=''):
         key = kind.split(':')[-1]
+        if kind in HELPERS:
+            for name, start in projects.helpers(root).items():
+                if title.startswith(str(start)): return agent(root, 'helpers/' + name, short(name, 40), 'helper', f'Subagent runs whose task starts with "{start}"')
         if kind in HELPERS: return agent(root, 'helpers', projects.name(root) + ' helpers', 'helper', 'General-purpose subagents Claude starts for side work')
         return agent(root, 'agent/' + key, nice(key), 'specialist')
 
     # 1. Sessions known to the desktop app: these carry a status and a question.
-    tasks = {}
+    tasks, placed, newest = {}, {}, {}
+    for o in records:
+        if o.get('scheduledTaskId'): newest[o['scheduledTaskId']] = max(newest.get(o['scheduledTaskId'], 0), o.get('createdAt') or o.get('lastActivityAt') or 0)
     for o in records:
         aid = main(o.get('originCwd') or o.get('cwd') or '')
         if not aid: continue
-        if o.get('scheduledTaskId'): tasks[o['scheduledTaskId']] = aid
+        if o.get('scheduledTaskId'): aid = tasks[o['scheduledTaskId']] = scheduled(aid)
+        placed[o['sessionId']] = aid
         if (o.get('lastActivityAt') or 0) < cut: continue
         p, archived = o.get('postTurnSummary') or {}, bool(o.get('isArchived'))
         state, title = p.get('status_category'), o.get('title') or 'Untitled session'
         if title.startswith('Local session') and p.get('status_detail'): title = short(p['status_detail'], 70)
         status = 'unknown' if not p else 'waiting' if state == 'blocked' and not archived else 'review' if state == 'review_ready' and not archived else 'done'
+        # A later run of the same schedule makes an old run's question out of date.
+        if status == 'waiting' and o.get('scheduledTaskId') and (o.get('createdAt') or o['lastActivityAt']) < newest[o['scheduledTaskId']]: status = 'done'
         runs.append(dict(id=o['sessionId'], agent=aid, t=o['lastActivityAt'], kind='session', title=short(title, 90), status=status, detail=short(p.get('status_detail')),
             ask=short(p.get('needs_action'), 400) if status == 'waiting' else '', routine=o.get('scheduledTaskId'), turns=o.get('completedTurns'), archived=archived,
             link='claude://claude.ai/epitaxy/' + o['sessionId'],
@@ -306,6 +344,7 @@ def collect(days=14, config=None, claude_dir=None, app_dir=None, home=None, now=
         aid = main(s['cwd'])
         if not aid: continue
         root, sid = agents[aid]['area'], by_cli.get(path.stem)
+        aid = placed.get(sid, aid)
         tools[aid] |= {tool(n) for n, t in s['tools'].items() if t >= cut}
         if not sid:
             sid = path.stem
@@ -315,7 +354,7 @@ def collect(days=14, config=None, claude_dir=None, app_dir=None, home=None, now=
         for cid, c in s['calls'].items():
             if c['t'] < cut or cid in seen_calls: continue
             seen_calls.add(cid)
-            gid, mins = specialist(root, c['type']), None
+            gid, mins = specialist(root, c['type'], str(c['title'] or '')), None
             sub = path.with_suffix('') / 'subagents' / f"agent-{c['agent']}.jsonl"
             if c['agent'] and re.fullmatch(r'[\w-]+', c['agent']) and sub.exists():
                 x = read_subagent(sub); mins = max(0, round((x['last'] - c['t']) / 6e4))
@@ -326,8 +365,9 @@ def collect(days=14, config=None, claude_dir=None, app_dir=None, home=None, now=
     routines = []
     for f in app_dir.glob('**/scheduled-tasks.json'):
         for r in (load(f, {}) or {}).get('scheduledTasks', []):
-            aid = main(r.get('cwd') or '') or tasks.get(r.get('id'))
+            aid = tasks.get(r.get('id')) or main(r.get('cwd') or '')
             if not aid or not r.get('cronExpression'): continue
+            aid = scheduled(aid)
             on = bool(r.get('enabled'))
             routines.append(dict(id=r['id'], agent=aid, title=short(r.get('displayName') or r['id'], 90), when=cron_words(r['cronExpression']), enabled=on,
                 next=cron_next(r['cronExpression'], datetime.fromtimestamp(now / 1000)) if on else None, last=ms(r['lastRunAt']) if r.get('lastRunAt') else None))
@@ -422,12 +462,19 @@ def main_cli(argv=None):
         except OSError as e: ap.error(f'{a.import_cloud}: {e.strerror}')
         if cloud is None: ap.error('that file does not hold a list of cloud schedules')
         cloud_file.write_text(json.dumps(cloud, ensure_ascii=False, indent=1), encoding='utf-8')
-        print(f"Saved the names and times of {len(cloud['schedules'])} cloud schedules. Refresh the map to see them."); return
+        print(f"Saved the names and times of {len(cloud['schedules'])} cloud schedules. Refresh the map to see them.")
+        groups = {}
+        for r in live_schedules(cloud):
+            if not {r['id'], r['group']} & set(config.get('cloud', {})): groups.setdefault(r['group'] or r['id'], []).append(r['name'])
+        if groups: print('To put these under a project, add their IDs to "cloud" in config.json:', *(f"  {g}: {', '.join(n)}" for g, n in groups.items()), sep='\n')
+        return
     chats = None
     if a.demo:
         from demo import demo_data as read  # its chat is a script inside the page
     else:
-        read = lambda private=None: add_cloud(collect(a.days, config, private=private), load(cloud_file), time.time() * 1000, a.days)
+        def read(private=None):
+            private = {} if private is None else private
+            return add_cloud(collect(a.days, config, private=private), load(cloud_file), time.time() * 1000, a.days, config, private['places'])
         if a.chat and not a.export: chats = chat.Chats()
     def get_data():
         if not chats: return read()

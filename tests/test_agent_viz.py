@@ -61,6 +61,17 @@ class Collect(Fixture):
         d = self.collect(); self.assertEqual(len(d['runs']), 1)
         self.assertEqual((d['runs'][0]['status'], d['runs'][0]['ask']), ('waiting', 'Open a PR?')); self.assertEqual(d['routines'][0]['when'], 'Daily 02:00')
 
+    def test_scheduled_runs_have_their_own_agent_and_only_the_newest_waits(self):
+        for i, at in (('1', NOW - 9e7), ('2', NOW - 1e6)):
+            (self.app / f'local_{i}.json').write_text(json.dumps(dict(sessionId='local_' + i, cwd=str(self.shop), title='Nightly', createdAt=at, lastActivityAt=at + 10, scheduledTaskId='nightly', postTurnSummary=dict(status_category='blocked', needs_action='Go on?'))))
+        d = self.collect(); self.assertEqual([(r['status'], r['ask']) for r in d['runs']], [('waiting', 'Go on?'), ('done', '')])
+        self.assertEqual({a['name'] for a in d['agents'] if a['id'] == d['runs'][0]['agent']}, {'shop scheduled tasks'})
+    def test_helpers_can_be_grouped_by_task_name(self):
+        use = lambda i, d: dict(type='tool_use', id=i, name='Agent', input=dict(prompt='x', description=d))
+        self.transcript('a', self.shop, [dict(type='assistant', timestamp=iso(1), message=dict(content=[use('t1', 'Check links'), use('t2', 'Look around')]))])
+        d = self.collect(projects={'~/code/shop': {'helpers': {'Checks': 'Check '}}}); names = {a['id']: a['name'] for a in d['agents']}
+        self.assertEqual({r['title']: names[r['agent']] for r in d['runs'] if r['kind'] == 'subagent'}, {'Check links': 'Checks', 'Look around': 'shop helpers'})
+
 class Cloud(unittest.TestCase):
     raw = 'HTTP 200\n' + json.dumps(dict(data=[dict(id='t1', name='Digest', enabled=True, cron_expression='CRON_TZ=Asia/Dubai 0 8 * * 1-5', next_run_at='2026-01-16T04:00:00Z', last_fired_at=iso(8), last_run=dict(status='X_FAILED'), derived_state=dict(prompt='SECRET')),
         dict(id='t2', name='Old', enabled=False, cron_expression='0 5 * * 0', next_run_at='2026-01-18T05:00:00Z', last_fired_at=iso(24 * 90))])) + '\n\nnote'
@@ -69,6 +80,13 @@ class Cloud(unittest.TestCase):
         d = av.add_cloud(dict(areas=[], agents=[], runs=[], routines=[]), c, NOW, 14)
         self.assertEqual([(r['when'], r['enabled'], bool(r['next'])) for r in d['routines']], [('Mon–Fri 08:00 (Dubai)', True, True), ('Sun 05:00 (UTC)', False, False)])
         self.assertEqual([(r['title'], r['status']) for r in d['runs']], [('Digest', 'failed')])
+    def test_schedules_go_to_their_project(self):
+        row = lambda i, name, on, group, cron='0 8 * * *': dict(id=i, name=name, enabled=on, cron=cron, group=group, last=None, next=None)
+        cloud = dict(updated=NOW, schedules=[row('a', 'Digest', True, 'g1'), row('b', 'Digest (old copy)', False, 'g9'), row('c', 'Flats', True, 'g2'), row('d', 'Loose', True, 'g3'), row('e', 'Paused only', False, 'g1', '0 9 * * *')])
+        data = dict(areas=[dict(id='p1', name='shop', color='#5b8cff')], agents=[], runs=[], routines=[])
+        d = av.add_cloud(data, cloud, NOW, 14, dict(cloud={'g1': '~/code/shop', 'g2': 'House move'}), {'p1': str(Path.home() / 'code/shop').replace('\\', '/')})
+        self.assertEqual([a['name'] for a in d['areas']], ['shop', 'House move', 'Claude cloud'])
+        self.assertEqual([(r['title'], r['agent']) for r in d['routines']], [('Digest', 'p1:cloud'), ('Flats', 'cloud1:cloud'), ('Loose', 'cloud2:cloud'), ('Paused only', 'p1:cloud')])
     def test_nothing_imported_changes_nothing(self):
         self.assertEqual(av.add_cloud(dict(areas=[]), None, NOW, 14), dict(areas=[]))
 

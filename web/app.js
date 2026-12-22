@@ -413,6 +413,8 @@ function select(id, fromPanel) {
   const kv = (k, v) => `<div class="k"><span class="muted">${esc(k)}</span><span>${esc(v)}</span></div>`;
   const row = (id, a, b) => `<button class="row" data-act="review" data-id="${esc(id)}"><span>${esc(a)}</span><span class="muted">${esc(b)}</span></button>`;
   const btn = (act, id, label, cls = '') => `<button class="act ${cls}" data-act="${act}" data-id="${esc(id)}">${label}</button>`;
+  // Runs with the same name share one row that opens the newest; one that waits or failed keeps its own.
+  const fold = (rs) => { const seen = {}, out = []; rs.forEach((r) => { const k = r.label, o = !r.pending && !r.failed && seen[k]; if (o) o.n++; else { const e = { r, n: 1 }; if (!r.pending && !r.failed) seen[k] = e; out.push(e); } }); return out; };
   const mark = (r) => r.pending ? '◷ ' : r.failed ? '✕ ' : '';
   let h = `<button class="x" aria-label="Close">✕</button>`;
   if (it.type === 'agent') {
@@ -422,7 +424,7 @@ function select(id, fromPanel) {
     const w = rs.filter((r) => r.pending); if (w.length) h += `<div class="sec2">Waiting for you · ${w.length}</div>` + w.map((r) => row(r.id, r.label, ago(r.t))).join('');
     h += kv('Status', STATUS[a.status]) + kv(`Runs, last ${DAYS} days`, a.runs) + kv('Tools used', a.conns.join(', ') || 'none recorded');
     if (rts.length) h += `<div class="sec2">Routines</div>` + rts.map((r) => row(r.id, r.label, r.when)).join('');
-    h += `<div class="sec2">Latest runs</div>` + (rs.slice(0, 12).map((r) => row(r.id, mark(r) + r.label, ago(r.t))).join('') || `<div class="muted small">No runs in the last ${DAYS} days.</div>`);
+    h += `<div class="sec2">Latest runs</div>` + (fold(rs).slice(0, 12).map(({ r, n }) => row(r.id, mark(r) + r.label + (n > 1 ? ` ×${n}` : ''), ago(r.t))).join('') || `<div class="muted small">No runs in the last ${DAYS} days.</div>`);
   } else if (it.type === 'run') {
     const r = it.run, ag = byId[it.parent], from = r.session && byId[r.session], kids = runs.filter((k) => k.run.session === it.id).sort((x, y) => y.t - x.t);
     h += `<div class="small" style="color:${it.color}">${esc(areaName(it.dept))} · ${r.kind === 'session' ? 'session' : 'subagent run'}</div><h4>${esc(it.label)}</h4>`;

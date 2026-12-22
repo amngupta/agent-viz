@@ -58,7 +58,15 @@ Schedules that run in your Claude account aren't stored on your computer, and ag
 
 > List my cloud scheduled tasks with the RemoteTrigger tool, save the raw result to a file, run `python3 agent_viz.py --import-cloud FILE` in the agent-viz folder, then delete the file.
 
-agent-viz keeps only each schedule's name, times and last result, in `cloud.json` next to your settings. The prompts are dropped. It's a snapshot, so ask again when your schedules change.
+The command then lists the claude.ai project IDs it found. To put schedules under the right project on the map, add those IDs to `cloud` in `config.json`: a project folder joins that project, and any other name becomes an area of its own. You can use one schedule's own ID too.
+
+```json
+"cloud": { "chan_…": "~/code/my-shop", "trig_…": "House move" }
+```
+
+A paused schedule is left out when an active one has the same times and its name starts the same way.
+
+agent-viz keeps only each schedule's name, times, last result and project ID, in `cloud.json` next to your settings. The prompts are dropped. It's a snapshot, so ask again when your schedules change.
 
 ## What works where
 
@@ -92,6 +100,10 @@ It is developed on macOS. The Windows and Linux locations of the desktop app's r
 To rename, recolour or hide projects, or rename a tool, copy `config.example.json` to `config.json` and edit it. The map shows the 12 busiest projects.
 
 ## Good to know
+
+Sessions that a schedule started are grouped apart from your own. If one asked you something and the schedule has run again since, it no longer counts as waiting.
+
+General-purpose subagents share one "helpers" group. To split it, give a project `helpers`: `{ "Link checks": "Check " }` groups those whose task starts with "Check ".
 
 A project is named after its folder. If you renamed a project but not its folder, set the new name in `config.json`.
 
