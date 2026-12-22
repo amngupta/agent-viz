@@ -2,6 +2,9 @@
 (async () => {
 const res = await fetch('data.json'); if (!res.ok) throw new Error('data.json: ' + res.status);
 const D = await res.json();
+if (D.demo) { // a hosted demo stays fresh: move its times up to now
+  const by = Date.now() - D.generated; D.generated += by; D.runs.forEach((r) => { r.t += by; }); D.routines.forEach((r) => { r.last += by; r.next += by; });
+}
 const DEPTS = D.areas, DC = Object.fromEntries(DEPTS.map((d) => [d.id, d.color]));
 const NOW = D.generated, DAY = 864e5, DAYS = D.days;
 const STATUS = { working: 'active in the last 24 hours', approval: 'waiting for you', idle: 'idle' };
@@ -13,7 +16,7 @@ let seed = 42; const rnd = () => (seed = (seed * 16807) % 2147483647) / 21474836
 // ───────────────────────── Items ─────────────────────────
 const items = [], byId = {}, links = [];
 const add = (o) => { o.x = o.y = o.z = 0; o.a = 0; items.push(o); byId[o.id] = o; return o; };
-add({ id: 'core', type: 'core', dept: null, label: 'CLAUDE', color: '#2fb5a0' });
+add({ id: 'core', type: 'core', dept: null, label: 'CLAUDE', color: '#2a6bdc' });
 AG.forEach((a) => {
   const rs = D.runs.filter((r) => r.agent === a.id);
   a.runs = rs.length; a.last = rs[0]?.t; a.pending = rs.filter((r) => r.status === 'waiting').length;
@@ -28,7 +31,7 @@ D.routines.forEach((r) => {
   links.push(['rt-' + r.id, r.agent]);
 });
 CONNECTORS.forEach((c) => {
-  add({ id: 'cx-' + c, type: 'connector', dept: null, label: c, color: '#c5dbd6' });
+  add({ id: 'cx-' + c, type: 'connector', dept: null, label: c, color: '#c5cddb' });
   AG.filter((a) => a.conns.includes(c)).forEach((a) => links.push([a.id, 'cx-' + c]));
 });
 items.filter((i) => i.type === 'run').forEach((r) => links.push([r.id, r.parent]));
@@ -238,10 +241,10 @@ function shape(it, x, y, s, alpha) {
     ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(x, y, r * 0.38, 0, 7); ctx.fill();
   } else if (it.type === 'connector') {
     const r = Math.max(6, 10 * s);
-    ctx.fillStyle = '#0f2b29'; ctx.strokeStyle = '#d6f2ec'; ctx.lineWidth = 1.3; ctx.beginPath();
+    ctx.fillStyle = '#0b121f'; ctx.strokeStyle = '#d6e0f2'; ctx.lineWidth = 1.3; ctx.beginPath();
     for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r); }
     ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#c5dbd6'; ctx.font = `700 ${Math.max(7, 8 * s)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.fillText(it.label[0], x, y + 3);
+    ctx.fillStyle = '#c5cddb'; ctx.font = `700 ${Math.max(7, 8 * s)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.fillText(it.label[0], x, y + 3);
   }
 }
 // Labels are pills placed without overlap: each one tries a few positions and
@@ -257,7 +260,7 @@ function label(text, x, y, color, bg = true, o = {}) {
   for (const [dx, dy] of alts) { const c = { x: x + dx - w / 2, y: y + dy - h / 2, w, h }; if (!hitL(c)) { r = c; break; } }
   if (!r) { if (o.optional) return null; r = { x: x + alts[0][0] - w / 2, y: y + alts[0][1] - h / 2, w, h }; }
   LBL.push({ x: r.x - 3, y: r.y - 2, w: r.w + 6, h: r.h + 4 });
-  if (bg) { ctx.fillStyle = 'rgba(10,30,28,.9)'; ctx.beginPath(); ctx.roundRect(r.x, r.y, w, h, 8.5); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1; ctx.stroke(); }
+  if (bg) { ctx.fillStyle = 'rgba(7,12,22,.9)'; ctx.beginPath(); ctx.roundRect(r.x, r.y, w, h, 8.5); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1; ctx.stroke(); }
   if (dot) { ctx.fillStyle = o.dot; ctx.beginPath(); ctx.arc(r.x + 11, r.y + h / 2, 4, 0, 7); ctx.fill(); }
   ctx.fillStyle = color; ctx.fillText(text, r.x + 7 + dot, r.y + h / 2 + 3.5);
   return r;
@@ -280,12 +283,12 @@ function frame(now) {
   const flat = 1 - S.k3d;
   if (S.view === 'rings') {
     ctx.globalAlpha = 0.5 * flat; ctx.lineWidth = 1;
-    const rings = [[92, 'AGENTS', '#c5dbd6'], [130, 'RUNS', '#7fd6c8'], [272, 'ROUTINES', '#ffae3d'], [318, 'TOOLS', '#a4c0ba']];
+    const rings = [[92, 'AGENTS', '#c5cddb'], [130, 'RUNS', '#7f9fd6'], [272, 'ROUTINES', '#ffae3d'], [318, 'TOOLS', '#a4aec0']];
     rings.forEach(([r, l, c]) => { ctx.strokeStyle = c; ctx.globalAlpha = 0.22 * flat; ctx.beginPath(); ctx.arc(cx0, cy0, r * sc, 0, 7); ctx.stroke(); if (l) { ctx.globalAlpha = flat; label(l, cx0, cy0 - r * sc - (l === 'RUNS' ? -2 : 12), c, true, { alts: [[0, 0], [0, -20], [0, 20]] }); } });
-    { ctx.globalAlpha = 0.25 * flat; ctx.strokeStyle = '#93aaa5'; for (let i = 0; i < 120; i++) { const a = i / 120 * 6.283, r0 = 336 * sc, r1 = (i % 10 ? 340 : 346) * sc; ctx.beginPath(); ctx.moveTo(cx0 + Math.cos(a) * r0, cy0 + Math.sin(a) * r0); ctx.lineTo(cx0 + Math.cos(a) * r1, cy0 + Math.sin(a) * r1); ctx.stroke(); } }
+    { ctx.globalAlpha = 0.25 * flat; ctx.strokeStyle = '#939baa'; for (let i = 0; i < 120; i++) { const a = i / 120 * 6.283, r0 = 336 * sc, r1 = (i % 10 ? 340 : 346) * sc; ctx.beginPath(); ctx.moveTo(cx0 + Math.cos(a) * r0, cy0 + Math.sin(a) * r0); ctx.lineTo(cx0 + Math.cos(a) * r1, cy0 + Math.sin(a) * r1); ctx.stroke(); } }
   }
   if (S.view === 'timeline') {
-    ctx.globalAlpha = 0.5; ctx.strokeStyle = '#2c5f58'; ctx.fillStyle = '#9cc9c0'; ctx.font = '10px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.globalAlpha = 0.5; ctx.strokeStyle = '#202d44'; ctx.fillStyle = '#9cacc9'; ctx.font = '10px system-ui, sans-serif'; ctx.textAlign = 'center';
     for (let d = 0; d <= DAYS; d++) { const [x, y] = project(TX() + d / DAYS * (330 - TX()), -315, 0); const [, y2] = project(0, -300 + AG.length * ROWH, 0); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y2); ctx.stroke(); ctx.fillText(d === DAYS ? 'now' : d % (innerWidth < 600 ? 4 : 2) ? '' : day(NOW - (DAYS - d) * DAY), x, y - 4); }
   }
 
@@ -299,7 +302,7 @@ function frame(now) {
       if (A.type === 'run') return;
       const al = Math.min(A.a, B.a) * 0.18;
       if (al < 0.01) return;
-      ctx.globalAlpha = al; ctx.strokeStyle = B.type === 'connector' ? '#7fd6c8' : (A.color || '#888');
+      ctx.globalAlpha = al; ctx.strokeStyle = B.type === 'connector' ? '#7f9fd6' : (A.color || '#888');
       ctx.beginPath(); ctx.moveTo(P[a][0], P[a][1]); ctx.lineTo(P[b][0], P[b][1]); ctx.stroke();
     });
   }
@@ -314,12 +317,12 @@ function frame(now) {
   const [chx, chy, , chs] = P.core;
   const O = project(0, 0, 0);
   const showCore = S.view !== 'timeline';
-  if (showCore) { const gr = 70 * (chs || 1), g = ctx.createRadialGradient(chx, chy, 0, chx, chy, gr); g.addColorStop(0, 'rgba(110,230,210,.55)'); g.addColorStop(0.35, 'rgba(20,150,130,.28)'); g.addColorStop(1, 'rgba(20,150,130,0)'); ctx.globalAlpha = 0.85 + 0.15 * Math.sin(t * 1.2); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(chx, chy, gr, 0, 7); ctx.fill(); }
+  if (showCore) { const gr = 70 * (chs || 1), g = ctx.createRadialGradient(chx, chy, 0, chx, chy, gr); g.addColorStop(0, 'rgba(110,154,230,.55)'); g.addColorStop(0.35, 'rgba(57,120,229,.28)'); g.addColorStop(1, 'rgba(57,120,229,0)'); ctx.globalAlpha = 0.85 + 0.15 * Math.sin(t * 1.2); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(chx, chy, gr, 0, 7); ctx.fill(); }
   if (showCore) cloud.forEach((p, i) => {
     const wob = S.motion ? Math.sin(t * 1.3 + p.p) * 2 : 0;
     const [x, y] = project(p.x + wob, p.y + Math.cos(t + p.p) * (S.motion ? 1.5 : 0), p.z);
     const dx = x - O[0], dy = y - O[1];
-    ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(t * 0.8 + p.p)); ctx.fillStyle = i % 4 ? (i % 3 ? '#7fe0d0' : '#2fb5a0') : '#ffffff';
+    ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(t * 0.8 + p.p)); ctx.fillStyle = i % 4 ? (i % 3 ? '#7fa3e0' : '#2a6bdc') : '#ffffff';
     ctx.fillRect(chx + dx - 0.8, chy + dy - 0.8, 1.6, 1.6);
   });
 
@@ -354,10 +357,10 @@ function frame(now) {
       if (it.a < 0.5) return;
       const [x, y] = P[it.id];
       ctx.globalAlpha = it.a * (S.k3d > 0.5 ? 0.8 : 1);
-      if (S.view === 'timeline' && it.type === 'agent') { ctx.font = '10px system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = '#c5dbd6'; ctx.fillText(it.label, x - 12, y + 3); return; }
+      if (S.view === 'timeline' && it.type === 'agent') { ctx.font = '10px system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = '#c5cddb'; ctx.fillText(it.label, x - 12, y + 3); return; }
       if (it.type === 'agent' && S.view !== 'timeline') return; // dense: agent names show on hover and in the card
       if (it.type === 'connector' && (S.view === 'areas' || S.view === 'timeline')) return;
-      label(it.label, x, y, it.type === 'connector' ? '#c4e0da' : '#e4f0ed', false, { around: it.type === 'connector' ? 20 : 17, optional: true });
+      label(it.label, x, y, it.type === 'connector' ? '#c4cee0' : '#e4e8f0', false, { around: it.type === 'connector' ? 20 : 17, optional: true });
     });
   }
   // hover ring
@@ -414,6 +417,7 @@ function select(id, fromPanel) {
   if (it.type === 'agent') {
     const a = it.agent, rs = runs.filter((r) => r.parent === a.id).sort((x, y) => y.t - x.t), rts = items.filter((r) => r.type === 'routine' && r.parent === a.id);
     h += `<div class="small" style="color:${it.color}">${esc(areaName(a.dept))} · ${{ main: 'main agent', specialist: 'specialist agent', helper: 'helpers' }[a.kind]}</div><h4>${esc(a.name)}</h4><div class="small muted" style="margin-bottom:8px">${esc(a.desc)}</div>`;
+    if (chat) h += `<div class="acts" style="margin:0 0 10px">${btn('chatnew', a.dept, 'New chat in ' + esc(areaName(a.dept)), 'p')}</div>`;
     const w = rs.filter((r) => r.pending); if (w.length) h += `<div class="sec2">Waiting for you · ${w.length}</div>` + w.map((r) => row(r.id, r.label, ago(r.t))).join('');
     h += kv('Status', STATUS[a.status]) + kv(`Runs, last ${DAYS} days`, a.runs) + kv('Tools used', a.conns.join(', ') || 'none recorded');
     if (rts.length) h += `<div class="sec2">Routines</div>` + rts.map((r) => row(r.id, r.label, r.when)).join('');
@@ -428,7 +432,7 @@ function select(id, fromPanel) {
     if (r.pr?.length) h += `<div class="sec2">Pull requests</div>` + r.pr.map((p) => `<a class="pr" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.url.split('/').slice(3, 5).join('/'))}#${esc(p.n)}</a>`).join('');
     if (from) h += `<div class="sec2">Started from</div>` + row(from.id, from.label, ago(from.t));
     if (kids.length) h += `<div class="sec2">Subagents started · ${kids.length}</div>` + kids.slice(0, 15).map((k) => row(k.id, byId[k.parent].label + ': ' + k.label, ago(k.t))).join('') + (kids.length > 15 ? `<div class="muted small">and ${kids.length - 15} more</div>` : '');
-    h += `<div class="acts">${r.link ? btn('copy', it.id, 'Copy session link', 'p') : ''}${btn('review', ag.id, 'Show agent')}</div>`;
+    h += `<div class="acts">${chat && (r.chat || (D.demo && r.kind === 'session')) ? btn('chatopen', it.id, 'Continue in chat', 'p') : ''}${r.link ? btn('copy', it.id, 'Copy session link', chat ? '' : 'p') : ''}${btn('review', ag.id, 'Show agent')}</div>`;
   } else if (it.type === 'routine') {
     const r = it.routine, fired = runs.filter((x) => x.run.routine === r.id).sort((x, y) => y.t - x.t);
     h += `<div class="small" style="color:${it.color}">${esc(areaName(it.dept))} · routine</div><h4>${esc(it.label)}</h4>` + kv('Schedule', it.when) + kv('Next run', r.next ? new Date(r.next).toLocaleString([], { day: 'numeric', month: 'short', year: r.next - NOW > 300 * DAY ? 'numeric' : undefined, hour: '2-digit', minute: '2-digit' }) : 'paused') + kv('Last run', r.last ? ago(r.last) : 'never') + kv('Belongs to', byId[it.parent].label);
@@ -445,6 +449,8 @@ function select(id, fromPanel) {
 }
 
 // ───────────────────────── Boot ─────────────────────────
+const chat = window.agentVizChat(D, { esc, title: (id) => byId[id]?.label, ask: (id) => byId[id]?.run?.ask, area: (id) => areaName(byId[id].dept) });
+ACT.chatnew = (id) => chat.fresh(id); ACT.chatopen = (id) => chat.open(id);
 let start = 'rings'; try { start = localStorage.getItem('agent-viz-view') || 'rings'; } catch (e) { }
 items.forEach((it) => { it.T = [0, 0, 0]; });
 setView(['rings', 'areas', 'orbit', 'timeline'].includes(start) ? start : 'rings');

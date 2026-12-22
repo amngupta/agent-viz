@@ -1,6 +1,6 @@
 # agent-viz
 
-A local map of everything you have going on in Claude Code. Each project is an agency on the map, with its own agents, runs, routines and tools. The sidebar starts with the sessions that are waiting for your reply.
+A local map of everything you have going on in Claude Code. Each project is an agency on the map, with its own agents, runs, routines and tools. The sidebar lists the sessions that are waiting for your reply, and an optional chat box lets you work with Claude from the same page.
 
 ![The map with made-up demo data](docs/demo.jpg)
 
@@ -36,11 +36,28 @@ The first load reads your history, which takes around 10 seconds per gigabyte. A
 
 There are three views: rings, areas (2D or 3D) and a timeline. Click anything for details.
 
+## Chat
+
+```bash
+python3 agent_viz.py --chat
+```
+
+This adds a chat panel next to the map. Pick a project, write a message, and Claude Code works in that project's folder. You can also click a session on the map and choose **Continue in chat**.
+
+- It needs the `claude` command, signed in (`claude auth login`). Chats use your own Claude Code settings and count towards your usage.
+- Claude asks before it changes anything, and you allow or decline each step in the page. **Allow file edits** and **Plan only** are the other choices. Permission rules in your Claude Code settings still apply, and there is no option to skip permissions altogether.
+- Continuing a session works on a copy, so the original stays as it was, including its "waiting" status.
+- Open chats end when you stop agent-viz. They are saved as normal Claude Code sessions, so **Refresh** puts them on the map.
+- Text only for now: no attachments, and settings are fixed once a chat has started.
+
+Chat is off unless you ask for it, because it lets the page start work on your computer. Requests from other websites are refused, but any program or person that can open pages on this computer's `127.0.0.1` could use it, so don't turn it on on a shared computer.
+
 ## What works where
 
 | | Terminal only | With the Claude desktop app |
 |---|---|---|
 | Projects, sessions, subagents, tools | Yes | Yes |
+| Chat (`--chat`) | Yes | Yes, with the `claude` command installed too |
 | Status, "Waiting for you", routines | No | Yes |
 
 It is developed on macOS. The Windows and Linux locations of the desktop app's records are a best guess: please open an issue if yours differ. Chats on claude.ai and cloud sessions are not included.
@@ -48,14 +65,16 @@ It is developed on macOS. The Windows and Linux locations of the desktop app's r
 ## Privacy
 
 - It reads `~/.claude/projects`, the `.claude/agents` folder in your projects, and the desktop app's session and routine records. It never changes them.
-- It makes no network requests, and the page is only served to this computer (`127.0.0.1`).
-- The map shows session titles, one-line statuses, pending questions, subagent task names, agent descriptions, tool names, times and pull request links. Prompts, replies, file contents and folder paths are left out. Titles and statuses can still be sensitive.
+- agent-viz itself makes no network requests, and the page is only served to this computer (`127.0.0.1`).
+- The map shows session titles, one-line statuses, pending questions, subagent task names, agent descriptions, tool names, times and pull request links. Unless you use chat, prompts, replies, file contents and folder paths are left out. Titles and statuses can still be sensitive.
+- With `--chat`, messages go to Claude through your own Claude Code, and the page shows the recent messages of a session you continue. agent-viz keeps no copy of its own.
 - `--export FOLDER` writes a copy that you can host yourself. Read its `data.json` before sharing it.
 
 ## Options
 
 | Option | What it does |
 |---|---|
+| `--chat` | Add the chat box |
 | `--days 30` | Look further back (1 to 90, default 14) |
 | `--port 9000` | Use another port (default 8790) |
 | `--export FOLDER` | Write the page and its data to a folder, then stop |
@@ -65,6 +84,8 @@ To rename, recolour or hide projects, or rename a tool, copy `config.example.jso
 
 ## Good to know
 
+A project is named after its folder. If you renamed a project but not its folder, set the new name in `config.json`.
+
 Claude Code's records are internal files with no promised format, so an update can break parts of the map. A subagent marked as started may still have failed later: the records don't reliably say.
 
 ## Development
@@ -73,7 +94,7 @@ Claude Code's records are internal files with no promised format, so an update c
 python3 -m unittest discover -s tests
 ```
 
-`agent_viz.py` reads the records and serves the page, `web/` is the page (plain JavaScript, no build step), and `demo.py` makes the demo data.
+`agent_viz.py` reads the records and serves the page, `chat.py` talks to the `claude` command, `web/` is the page (plain JavaScript, no build step), and `demo.py` makes the demo data.
 
 ## Licence
 

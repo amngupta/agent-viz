@@ -3,17 +3,19 @@
 
 Reads Claude Code's own records on this computer (never writes to them), turns
 them into a small JSON summary, and serves a map of it on 127.0.0.1.
-Python 3.9+, standard library only. No network requests.
+Python 3.9+, standard library only. No network requests, unless you turn on
+--chat, which runs the `claude` command for you (see chat.py).
 """
-import argparse, json, os, re, shutil, sys, threading, time, webbrowser
+import argparse, hmac, json, os, re, shutil, sys, tempfile, threading, time, webbrowser
 from collections import defaultdict
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import chat
 
 HERE = Path(__file__).resolve().parent
 WEB = {'/': ('index.html', 'text/html'), '/index.html': ('index.html', 'text/html'),
-       '/app.js': ('app.js', 'text/javascript'), '/style.css': ('style.css', 'text/css')}
+       '/app.js': ('app.js', 'text/javascript'), '/chat.js': ('chat.js', 'text/javascript'), '/style.css': ('style.css', 'text/css')}
 COLORS = ['#5b8cff', '#b08cff', '#ff6b8a', '#f6c453', '#22c3b6', '#8bd450', '#ff9f6b', '#5cc8ff',
           '#e07be0', '#c9b28a', '#7f9f9b', '#9aa3ff']
 MAX_PROJECTS = len(COLORS)
@@ -128,6 +130,7 @@ class Projects:
         self.home, self.conf = str(home).replace('\\', '/').rstrip('/'), config.get('projects', {})
         self.hidden = {self.full(p) for p in config.get('hide', [])}
         self.is_root = {}
+        self.temp = tuple(t.rstrip('/') + '/' for t in {'/tmp', '/private/tmp', *(str(f(tempfile.gettempdir())).replace('\\', '/') for f in (str, os.path.realpath))} if not self.home.startswith(t.rstrip('/') + '/'))
 
     def full(self, p):
         p = str(p).replace('\\', '/').rstrip('/')
@@ -145,7 +148,7 @@ class Projects:
     def place(self, cwd):
         """(project folder, group name or '') for a session's folder, or None to leave it out."""
         p = self.clean(cwd)
-        if not p or 'scratch-workspaces' in p or p.startswith(('/tmp', '/private/tmp')): return None
+        if not p or 'scratch-workspaces' in p or (p + '/').startswith(self.temp): return None
         parts, root = p.split('/'), p
         for i in range(2, len(parts)):  # the highest marked folder below home wins
             up = '/'.join(parts[:i])
@@ -198,7 +201,8 @@ def cron_words(expr):
 
 
 # ── putting it together ──────────────────────────────────────────────────────
-def collect(days=14, config=None, claude_dir=None, app_dir=None, home=None, now=None):
+def collect(days=14, config=None, claude_dir=None, app_dir=None, home=None, now=None, private=None):
+    """The map's data. Folder paths are only put in `private`, for chat."""
     config = config or {}
     claude_dir = Path(claude_dir or os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude')
     app_dir, now = Path(app_dir or desktop_dir()), now or time.time() * 1000
@@ -256,7 +260,10 @@ def collect(days=14, config=None, claude_dir=None, app_dir=None, home=None, now=
             pr=[dict(n=x.get('prNumber'), url=x['url']) for x in o.get('prs') or [] if isinstance(x, dict) and str(x.get('url', '')).startswith('https://')][-3:]))
 
     # 2. Transcripts: terminal sessions, subagent runs and tool use.
-    for path in (claude_dir / 'projects').glob('*/*.jsonl'):
+    # A continued copy of a session repeats its past calls, so read the older file first and count each call once.
+    made = lambda p: getattr(p.stat(), 'st_birthtime', p.stat().st_mtime)
+    sources, seen_calls = {}, set()
+    for path in sorted((claude_dir / 'projects').glob('*/*.jsonl'), key=made):
         try:
             if path.stat().st_mtime * 1000 < cut: continue
             s = read_transcript(path)
@@ -269,8 +276,10 @@ def collect(days=14, config=None, claude_dir=None, app_dir=None, home=None, now=
             sid = path.stem
             if s['last'] >= cut: runs.append(dict(id=sid, agent=aid, t=s['last'], kind='session', title=short(s['title'] or 'Untitled session', 90), status='unknown', detail='', ask='',
                 pr=[dict(n=n, url=u) for u, n in s['prs'].items()][-3:]))
+        if s['last'] >= sources.get(sid, {}).get('last', 0): sources[sid] = dict(cli=path.stem, cwd=s['cwd'], path=str(path), last=s['last'])
         for cid, c in s['calls'].items():
-            if c['t'] < cut: continue
+            if c['t'] < cut or cid in seen_calls: continue
+            seen_calls.add(cid)
             gid, mins = specialist(root, c['type']), None
             sub = path.with_suffix('') / 'subagents' / f"agent-{c['agent']}.jsonl"
             if c['agent'] and re.fullmatch(r'[\w-]+', c['agent']) and sub.exists():
@@ -302,6 +311,7 @@ def collect(days=14, config=None, claude_dir=None, app_dir=None, home=None, now=
     ids = {root: f'p{i + 1}' for i, root in enumerate(kept)}
     used = {x['agent'] for x in runs + routines}
     keep = {a['id'] for a in agents.values() if a['area'] in ids and (a['id'] in used or a['kind'] == 'specialist' or a['id'].endswith(':main'))}
+    if private is not None: private.update(places={p: root for root, p in ids.items()}, sessions=sources)
     swap = lambda aid: ids[agents[aid]['area']] + aid[len(agents[aid]['area']):]
     seen, labels = defaultdict(int), {}
     for r in kept: seen[projects.name(r)] += 1
@@ -315,7 +325,7 @@ def collect(days=14, config=None, claude_dir=None, app_dir=None, home=None, now=
 
 
 # ── serving ──────────────────────────────────────────────────────────────────
-def make_server(port, get_data):
+def make_server(port, get_data, chats=None):
     lock = threading.Lock()
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -332,6 +342,22 @@ def make_server(port, get_data):
                 return self.reply(200, 'application/json', body)
             if path in WEB: return self.reply(200, WEB[path][1], (HERE / 'web' / WEB[path][0]).read_bytes())
             self.reply(404, 'text/plain', b'Not found')
+        def do_POST(self):
+            # Chat can start work on this computer, so only the page itself may ask: it must come
+            # from this address and carry the key that only this page can read.
+            host = self.headers.get('Host') or ''
+            if not chats or host.rsplit(':', 1)[0] not in ('127.0.0.1', 'localhost') or self.headers.get('Origin') != 'http://' + host \
+                    or not hmac.compare_digest((self.headers.get('X-Agent-Viz') or '').encode(), chats.token.encode()): return self.reply(403, 'text/plain', b'Not allowed')
+            try: size = int(self.headers.get('Content-Length') or 0)
+            except ValueError: size = -1
+            if not 0 < size < 2_000_000: return self.reply(413, 'text/plain', b'Too large')
+            try: q = json.loads(self.rfile.read(size))
+            except ValueError: q = None
+            if not isinstance(q, dict) or not self.path.startswith('/chat/'): return self.reply(400, 'text/plain', b'Bad request')
+            try: code, out = 200, chats.handle(self.path[6:], q)
+            except chat.Problem as e: code, out = 409, dict(error=str(e))
+            try: self.reply(code, 'application/json', json.dumps(out, ensure_ascii=False).encode())
+            except OSError: pass  # the page was closed while waiting
         def reply(self, code, kind, body):
             self.send_response(code)
             for k, v in (('Content-Type', kind + '; charset=utf-8'), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'),
@@ -345,6 +371,7 @@ def main_cli(argv=None):
     ap.add_argument('--demo', action='store_true', help='show made-up data instead of yours')
     ap.add_argument('--days', type=int, default=14, help='how far back to look (default 14)')
     ap.add_argument('--port', type=int, default=8790)
+    ap.add_argument('--chat', action='store_true', help='add a chat box that runs Claude Code on this computer')
     ap.add_argument('--config', default=str(HERE / 'config.json'), help='optional settings file')
     ap.add_argument('--no-open', action='store_true', help="don't open the browser")
     ap.add_argument('--export', metavar='FOLDER', help='write the page and its data to a folder, then stop')
@@ -353,22 +380,29 @@ def main_cli(argv=None):
     config = load(a.config, {}) if os.path.exists(a.config) else {}
     if not isinstance(config, dict): ap.error(f'{a.config} is not a valid JSON object')
     if os.path.exists(a.config) and load(a.config) is None: ap.error(f'{a.config} is not valid JSON')
+    chats = None
     if a.demo:
-        from demo import demo_data as get_data
+        from demo import demo_data as read  # its chat is a script inside the page
     else:
-        get_data = lambda: collect(a.days, config)
+        read = lambda private=None: collect(a.days, config, private=private)
+        if a.chat and not a.export: chats = chat.Chats()
+    def get_data():
+        if not chats: return read()
+        private = {}; return chats.learn(read(private=private), private)
     if a.export:
         out = Path(a.export); out.mkdir(parents=True, exist_ok=True)
-        for name in ('index.html', 'app.js', 'style.css'): shutil.copyfile(HERE / 'web' / name, out / name)
+        for name in ('index.html', 'app.js', 'chat.js', 'style.css'): shutil.copyfile(HERE / 'web' / name, out / name)
         (out / 'data.json').write_text(json.dumps(get_data(), ensure_ascii=False, indent=0), encoding='utf-8')
         print(f'Wrote {out}.' + ('' if a.demo else ' It contains your session titles and statuses: check data.json before sharing it.'))
         return
-    try: server = make_server(a.port, get_data)
+    try: server = make_server(a.port, get_data, chats)
     except OSError: sys.exit(f'Port {a.port} is in use. Try --port {a.port + 1}.')
     url = f'http://127.0.0.1:{a.port}'
     print(f'agent-viz is running at {url}  (Ctrl+C to stop)')
     if not a.no_open: webbrowser.open(url)
     try: server.serve_forever()
     except KeyboardInterrupt: print()
+    finally:
+        if chats: chats.end()
 
 if __name__ == '__main__': main_cli()

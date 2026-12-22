@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>agent-viz</title>
-<meta name="claude:search" content="A map of Claude Code work in deep green glass panels. A glowing Claude core is surrounded by projects, each with its agents, runs, routines and tools, in three views: rings, areas (2D or 3D) and timeline. A sidebar lists sessions waiting for a reply first, then reviews, routines and activity. A read-only snapshot, like mission control for AI agents.">
+<meta name="claude:search" content="A map of Claude Code work in near-black blue glass panels. A glowing Claude core is surrounded by projects, each with its agents, runs, routines and tools, in three views: rings, areas (2D or 3D) and timeline. A sidebar lists sessions waiting for a reply first, then reviews, routines and activity. A chat panel beside the map starts or continues a Claude conversation in any project. Like mission control for AI agents.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -34,7 +34,18 @@
       <div class="hint">● run &nbsp; ◆ agent &nbsp; ◎ routine &nbsp; ⬡ tool &nbsp; · &nbsp; orange = waiting for you &nbsp; · &nbsp; click anything for details</div>
     </div>
   </main>
-  <aside aria-label="Status">
+  <div class="side" id="side">
+  <div class="stabs" id="stabs" role="group" aria-label="Side panel" hidden><button data-side="chat">Chat <span class="cnt" id="c-badge" hidden></span></button><button data-side="status">Status <span class="cnt" id="s-badge" hidden></span></button></div>
+  <div class="chat" id="chat" hidden>
+    <div class="chead"><select id="c-pick" aria-label="Open chats"></select><button class="act" id="c-new">New chat</button><button class="act" id="c-close" hidden>Close</button></div>
+    <div class="clog" id="c-log" role="log" aria-label="Messages" tabindex="0"></div>
+    <form id="c-form">
+      <textarea id="c-text" rows="3" aria-label="Message to Claude" placeholder="Message Claude"></textarea>
+      <div class="copt"><span id="c-opts"><select id="c-place" aria-label="Project"></select><select id="c-mode" aria-label="Permissions"><option value="manual">Ask before changes</option><option value="acceptEdits">Allow file edits</option><option value="plan">Plan only</option></select><select id="c-model" aria-label="Model"><option value="">Default model</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></span>
+      <button type="button" class="act" id="c-stop" hidden>Stop</button><button class="act p" id="c-send">Send</button></div>
+    </form>
+  </div>
+  <aside aria-label="Status" id="status">
     <section>
       <h3>Waiting for you <span class="cnt" id="l-wait-n"></span></h3>
       <div id="l-wait" class="list"></div>
@@ -46,7 +57,9 @@
     <details><summary><h3>Active agents</h3><span class="hintv" id="s-deck"></span></summary><div class="deck" id="r-deck"></div></details>
     <details open><summary><h3 id="h-days">Activity</h3><span class="hintv" id="s-act"></span></summary><div id="l-activity"></div><div class="small muted" id="r-foot" style="margin-top:10px"></div></details>
   </aside>
+  </div>
 </div>
+<script src="chat.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -43,6 +43,10 @@ class Collect(Fixture):
         d = self.collect()
         self.assertEqual(sorted(a['name'] for a in d['areas']), ['other', 'shop'])
         self.assertEqual(sorted(a['name'] for a in d['agents'] if a['kind'] == 'main'), ['Web', 'other sessions', 'shop sessions'])
+    def test_a_continued_copy_does_not_repeat_runs(self):
+        use = dict(type='assistant', timestamp=iso(1), message=dict(content=[dict(type='tool_use', id='t1', name='Agent', input=dict(prompt='x', description='Once'))]))
+        self.transcript('a', self.shop, [use]); self.transcript('b', self.shop, [use])
+        self.assertEqual([r['title'] for r in self.collect()['runs']].count('Once'), 1)
     def test_old_sessions_are_left_out(self):
         self.transcript('a', self.shop, hours=24 * 20); self.assertEqual(self.collect()['runs'], [])
     def test_config_names_and_hides(self):
@@ -56,6 +60,12 @@ class Collect(Fixture):
         (self.app / 'scheduled-tasks.json').write_text(json.dumps(dict(scheduledTasks=[dict(id='nightly', displayName='Nightly', cronExpression='0 2 * * *', enabled=True, cwd=str(self.shop))])))
         d = self.collect(); self.assertEqual(len(d['runs']), 1)
         self.assertEqual((d['runs'][0]['status'], d['runs'][0]['ask']), ('waiting', 'Open a PR?')); self.assertEqual(d['routines'][0]['when'], 'Daily 02:00')
+
+class Places(unittest.TestCase):
+    def test_temporary_folders_are_left_out(self):
+        p = av.Projects('/nowhere/home', {})
+        for t in ('/tmp/x', '/tmp', tempfile.gettempdir() + '/x', str(Path(tempfile.gettempdir()).resolve() / 'x')): self.assertIsNone(p.place(t))
+        self.assertEqual(p.place('/nowhere/home/tmpfoo'), ('/nowhere/home/tmpfoo', ''))
 
 class Cron(unittest.TestCase):
     at = datetime(2026, 1, 15, 12, 0)  # a Thursday

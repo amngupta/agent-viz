@@ -46,3 +46,4 @@ def demo_data():
         agents=[dict(id=f'{a[0]}:{a[1]}', area=a[0], name=a[2], kind=a[3], desc='An invented agent for the demo', conns=a[4]) for a in AGENTS],
         runs=sorted(runs, key=lambda r: -r['t']),
         routines=[dict(id=r[0], agent=f'{r[1]}:main', title=r[2], when=r[3], enabled=True, next=now + (r[4] - 5) * H, last=now - 5 * H) for r in ROUTINES])
+
