@@ -95,13 +95,13 @@ const DRAWN = {
 };
 const shown = []; let shownChat; // what each row holds, so only changed rows are redrawn and half-filled answers survive
 function draw() {
-  if (current && !chats.has(current)) current = null;
+  // A chat can be open here just before its first event arrives; only 'closed' takes it away.
   const c = chats.get(current), log = $('c-log'), state = c?.about.state, end = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
   $('c-pick').innerHTML = (current ? '' : `<option value="">New chat</option>`) + [...chats].reverse().map(([id, x]) => `<option value="${id}">${x.about.state === 'asking' ? '● ' : ''}${esc(x.about.title)} · ${esc(x.about.place)}</option>`).join('');
   $('c-pick').value = current || ''; $('c-new').hidden = !current; $('c-close').hidden = !current;
-  $('c-opts').hidden = !!c; $('c-stop').hidden = !c || state === 'idle'; $('c-send').disabled = busy || (c && state !== 'idle');
+  $('c-opts').hidden = !!current; $('c-stop').hidden = !c || state === 'idle'; $('c-send').disabled = !!(busy || (current && state !== 'idle'));
   if (shownChat !== current) { log.innerHTML = ''; shown.length = 0; shownChat = current; }
-  const rows = c ? c.events.map((e) => DRAWN[e.type]?.(e) || '') : [`<div class="cempty">${D.demo ? 'This demo chat is a script: it shows what a chat looks like, and nothing is run.<br><br><a href="https://github.com/amngupta/agent-viz" target="_blank" rel="noopener noreferrer">Get agent-viz on GitHub</a>' : 'Pick a project and tell Claude what you need. It works in that project’s folder on this computer.'}</div>`];
+  const rows = c ? c.events.map((e) => DRAWN[e.type]?.(e) || '') : current ? ['<div class="cnote">Opening…</div>'] : [`<div class="cempty">${D.demo ? 'This demo chat is a script: it shows what a chat looks like, and nothing is run.<br><br><a href="https://github.com/amngupta/agent-viz" target="_blank" rel="noopener noreferrer">Get agent-viz on GitHub</a>' : 'Pick a project and tell Claude what you need. It works in that project’s folder on this computer.'}</div>`];
   if (state === 'working') rows.push('<div class="cnote">Claude is working…</div>');
   rows.forEach((h, i) => { if (shown[i] === h) return; if (!log.children[i]) log.append(document.createElement('div')); log.children[i].innerHTML = h; shown[i] = h; });
   while (log.children.length > rows.length) log.lastChild.remove(); shown.length = rows.length;
@@ -156,7 +156,7 @@ show(side === 'status' ? 'status' : 'chat'); draw(); if (!D.demo) follow();
 
 return {
   fresh(area) { const o = [...$('c-place').options].find((x) => x.dataset.area === area); if (o) $('c-place').value = o.value; show('chat'); go(null); $('c-text').focus(); },
-  async open(session) { show('chat'); const o = await act('open', { session }); if (o) { go(chats.has(o.chat) ? o.chat : null); current = o.chat; if (chats.has(current)) draw(); $('c-text').focus(); } },
+  async open(session) { show('chat'); const o = await act('open', { session }); if (o) { go(o.chat); $('c-text').focus(); } },
 };
 
 // ───────────────────────── Demo ─────────────────────────
