@@ -12,7 +12,7 @@ AGENTS = [('p1', 'main', 'Lantern shop sessions', 'main', ['Browser', 'Stripe'])
           ('p4', 'main', 'Garden sensors sessions', 'main', ['Terminal']), ('p4', 'agent/data-checker', 'Data checker', 'specialist', ['Supabase']),
           ('p5', 'main', 'Thesis notes sessions', 'main', ['Web search', 'Google Docs']),
           ('p1', 'scheduled', 'Lantern shop scheduled tasks', 'main', ['Terminal']), ('p4', 'scheduled', 'Garden sensors scheduled tasks', 'main', ['Supabase']),
-          ('p1', 'cloud', 'Lantern shop in the cloud', 'main', []), ('p2', 'cloud', 'Trail guide app in the cloud', 'main', []), ('cloud0', 'cloud', 'House move in the cloud', 'main', [])]
+          ('p1', 'cloud', 'Lantern shop in the cloud', 'main', ['Google Drive']), ('p2', 'cloud', 'Trail guide app in the cloud', 'main', []), ('cloud0', 'cloud', 'House move in the cloud', 'main', ['Google Docs'])]
 TITLES = {'p1': ['Speed up checkout', 'Fix the gift-wrap total', 'Add a returns page', 'Tidy product photos', 'Update shipping rules'],
           'p2': ['Offline maps', 'Fix the elevation chart', 'New onboarding', 'Trim app size'], 'p3': ['Import handwritten cards', 'Merge duplicate recipes', 'Search by ingredient'],
           'p4': ['Soil moisture alerts', 'Replace the logger', 'Weekly garden report'], 'p5': ['Outline chapter two', 'Check citations']}

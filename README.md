@@ -66,7 +66,7 @@ The command then lists the claude.ai project IDs it found. To put schedules unde
 
 A paused schedule is left out when an active one has the same times and its name starts the same way.
 
-agent-viz keeps only each schedule's name, times, last result and project ID, in `cloud.json` next to your settings. The prompts are dropped. It's a snapshot, so ask again when your schedules change.
+agent-viz keeps only each schedule's name, times, last result, project ID and connector names, in `cloud.json` next to your settings. The prompts are dropped, but first checked for well-known connectors they name, such as "the Google Drive connector", because Claude doesn't always list those separately. It's a snapshot, so ask again when your schedules change.
 
 ## What works where
 

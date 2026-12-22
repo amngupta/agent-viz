@@ -207,8 +207,17 @@ def cron_words(expr):
 
 # ── cloud schedules ──────────────────────────────────────────────────────────
 # They live in your Claude account, which this script never contacts. Claude can list
-# them for you; --import-cloud keeps only their names, times, last result and the ID of
-# the claude.ai project they belong to, so "cloud" in config.json can say where each goes.
+# them for you; --import-cloud keeps only their names, times, last result, connector names and
+# the ID of the claude.ai project they belong to, so "cloud" in config.json can say where each goes.
+CLOUD_CONNECTORS = ('Airtable', 'Asana', 'Atlassian', 'Box', 'Canva', 'Dropbox', 'Figma', 'GitHub', 'Gmail', 'Google Calendar', 'Google Docs', 'Google Drive', 'Google Sheets',
+    'Google Slides', 'HubSpot', 'Intercom', 'Jira', 'Linear', 'Microsoft 365', 'Notion', 'Sentry', 'Slack', 'Spotify', 'Stripe', 'Supabase', 'Zapier')
+
+def cloud_connectors(t):
+    """Connectors attached to a schedule, plus well-known ones its instructions call a connector ("the Google Drive connector")."""
+    found = {short(c['name'], 40) for c in t.get('mcp_connections') or [] if isinstance(c, dict) and isinstance(c.get('name'), str) and c['name']}
+    text = json.dumps(t, ensure_ascii=False)
+    return sorted(found | {n for n in CLOUD_CONNECTORS if re.search(rf'\b{re.escape(n)}(?: MCP)? connector\b', text, re.I)})
+
 def slim_cloud(text, now):
     start = text.find('{')
     try: data = json.JSONDecoder().raw_decode(text[start:])[0]['data'] if start >= 0 else None
@@ -220,7 +229,7 @@ def slim_cloud(text, now):
         run = t.get('last_run') or {}
         out.append(dict(id=str(t['id']), name=short(t.get('name') or 'Untitled', 90), enabled=t.get('enabled') is True, cron=str(t.get('cron_expression') or ''),
             group=str(t.get('hearth_channel_id') or t.get('chat_project_id') or ''),
-            next=t.get('next_run_at'), last=t.get('last_fired_at'), failed='FAIL' in str(run.get('status', '')).upper()))
+            next=t.get('next_run_at'), last=t.get('last_fired_at'), failed='FAIL' in str(run.get('status', '')).upper(), conns=cloud_connectors(t)))
     return dict(updated=now, schedules=out)
 
 def live_schedules(cloud):
@@ -251,6 +260,8 @@ def add_cloud(data, cloud, now, days, config=None, places=None):
         return made[name]
     for r in rows:
         who = spot(r)
+        mine = next(a for a in data['agents'] if a['id'] == who)
+        mine['conns'] = sorted({*mine['conns'], *(c for c in r.get('conns') or [] if isinstance(c, str))})
         zone, cron = re.match(r'(?:CRON_TZ=(\S+)\s+)?(.*)', r.get('cron') or '').groups()
         last, nxt = ms(r['last']) if r.get('last') else None, ms(r['next']) if r.get('next') else None
         data['routines'].append(dict(id=r['id'], agent=who, title=r['name'], enabled=bool(r.get('enabled')), last=last, next=nxt if r.get('enabled') else None,

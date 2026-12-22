@@ -87,6 +87,11 @@ class Cloud(unittest.TestCase):
         d = av.add_cloud(data, cloud, NOW, 14, dict(cloud={'g1': '~/code/shop', 'g2': 'House move'}), {'p1': str(Path.home() / 'code/shop').replace('\\', '/')})
         self.assertEqual([a['name'] for a in d['areas']], ['shop', 'House move', 'Claude cloud'])
         self.assertEqual([(r['title'], r['agent']) for r in d['routines']], [('Digest', 'p1:cloud'), ('Flats', 'cloud1:cloud'), ('Loose', 'cloud2:cloud'), ('Paused only', 'p1:cloud')])
+    def test_connectors_named_in_a_schedule_are_shown(self):
+        row = lambda i, name, prompt, **k: dict(id=i, name=name, enabled=True, cron_expression='0 8 * * *', derived_state=dict(prompt=prompt), **k)
+        c = av.slim_cloud(json.dumps(dict(data=[row('a', 'Sheet', 'Get SECRET with the Google Drive connector, not from Slack'), row('b', 'Post', 'x', mcp_connections=[dict(name='Acme CRM', url='SECRET')])])), NOW)
+        self.assertNotIn('SECRET', json.dumps(c)); self.assertEqual([s['conns'] for s in c['schedules']], [['Google Drive'], ['Acme CRM']])
+        d = av.add_cloud(dict(areas=[], agents=[], runs=[], routines=[]), c, NOW, 14); self.assertEqual([a['conns'] for a in d['agents']], [['Acme CRM', 'Google Drive']])
     def test_nothing_imported_changes_nothing(self):
         self.assertEqual(av.add_cloud(dict(areas=[]), None, NOW, 14), dict(areas=[]))
 
