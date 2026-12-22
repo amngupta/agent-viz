@@ -19,7 +19,16 @@
 </div>
 <div class="shell">
   <main>
-    <div class="title"><b>agent-viz</b></div>
+    <h1 class="title">
+      <svg class="logo" viewBox="-32 -32 64 64" aria-hidden="true">
+        <defs><radialGradient id="lg"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#9dbcff"/><stop offset="1" stop-color="#3978e5" stop-opacity="0"/></radialGradient></defs>
+        <circle class="ring" r="16"/><circle class="ring" r="27"/>
+        <circle class="core" r="11" fill="url(#lg)"/>
+        <g class="o1"><path d="M0-21l5 5-5 5-5-5z" fill="#6f97ff"/></g>
+        <g class="o2"><circle cx="27" r="3.6" fill="#0a111d" stroke="#ffae3d" stroke-width="1.8"/><circle cx="27" r="1.2" fill="#ffae3d"/><circle cx="-19.1" cy="-19.1" r="2" fill="#b9cdfb"/></g>
+      </svg>
+      <span class="word"><span>Agent</span> <b>Viz</b></span>
+    </h1>
     <nav class="tabs" id="tabs" aria-label="Map view"></nav>
     <div class="chips" id="areas"></div>
     <div class="chips" id="types"></div>

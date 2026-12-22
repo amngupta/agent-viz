@@ -21,8 +21,12 @@ h3{margin:0 0 8px;font-size:11px;font-weight:600;letter-spacing:.1em;text-transf
 .bar{display:grid;grid-template-columns:86px minmax(0,1fr) 30px;gap:8px;align-items:center;font-size:11px;margin:5px 0}
 .bar div{height:6px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;border-radius:3px}
 main{padding:14px 16px 12px;background:rgba(10,17,29,.45);border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 24px rgba(2,3,5,.55);display:flex;flex-direction:column;gap:8px;overflow:hidden}
-.title{display:flex;align-items:center;justify-content:center;gap:10px;font-size:20px;font-weight:600;letter-spacing:.02em}.title .sub{color:var(--dim);font-weight:400}
-.title b{color:#fff}
+.title{display:flex;align-items:center;justify-content:center;gap:12px;margin:0;font-size:32px;line-height:1.1;font-weight:300;letter-spacing:-.02em}
+.word{color:#e9f0ff}.word b{font-weight:800;color:#8fb0ff;text-shadow:0 0 22px rgba(90,140,255,.65)}
+.logo{width:52px;height:52px;flex:none;overflow:visible}.logo .ring{fill:none;stroke:#7f9fd6;stroke-opacity:.45;stroke-width:1}
+.logo g{animation:orbit 9s linear infinite}.logo .o2{animation-duration:22s;animation-direction:reverse}.logo .core{animation:glow 3.6s ease-in-out infinite}
+@keyframes orbit{to{transform:rotate(360deg)}}@keyframes glow{50%{transform:scale(1.22)}}
+.still .logo *{animation-play-state:paused}@media(prefers-reduced-motion:reduce){.logo *{animation:none!important}}
 .tabs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:6px;font-size:12px}
 .tabs button{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:999px;padding:4px 14px;cursor:pointer;color:var(--dim)}
 .tabs button[aria-pressed=true]{color:#fff;background:var(--brand);border-color:var(--brand);box-shadow:0 0 16px rgba(57,120,229,.55)}

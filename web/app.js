@@ -138,7 +138,7 @@ $('t-motion').addEventListener('click', () => { S.motion = !S.motion; syncToggle
 $('t-fit').addEventListener('click', fit);
 $('b-reset').addEventListener('click', () => { fit(); S.area = null; S.sel = null; $('card').hidden = true; syncChips(); setView('rings'); });
 $('q').addEventListener('input', (e) => { S.q = e.target.value.trim().toLowerCase(); });
-function syncToggles() { $('t-names').setAttribute('aria-pressed', S.names); $('t-motion').setAttribute('aria-pressed', S.motion); }
+function syncToggles() { document.body.classList.toggle('still', !S.motion); $('t-names').setAttribute('aria-pressed', S.names); $('t-motion').setAttribute('aria-pressed', S.motion); }
 function fit() { S.zoom = 1; S.panX = S.panY = 0; S.cardShift = 0; S.rotY = 0; S.rotX = -0.35; }
 $('areas').innerHTML = `<button class="chip" data-a="">all areas</button>` + DEPTS.map((d) => `<button class="chip" data-a="${d.id}"><i style="background:${d.color}"></i>${d.name} <span class="c">${runsOf(d.id).length}</span></button>`).join('');
 $('areas').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b) return; S.area = b.dataset.a || null; syncChips(); });
