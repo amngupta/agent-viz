@@ -91,7 +91,7 @@ class Cloud(unittest.TestCase):
         row = lambda i, name, prompt, **k: dict(id=i, name=name, enabled=True, cron_expression='0 8 * * *', derived_state=dict(prompt=prompt), **k)
         c = av.slim_cloud(json.dumps(dict(data=[row('a', 'Sheet', 'Get SECRET with the Google Drive connector, not from Slack'), row('b', 'Post', 'x', mcp_connections=[dict(name='Acme CRM', url='SECRET')])])), NOW)
         self.assertNotIn('SECRET', json.dumps(c)); self.assertEqual([s['conns'] for s in c['schedules']], [['Google Drive'], ['Acme CRM']])
-        d = av.add_cloud(dict(areas=[], agents=[], runs=[], routines=[]), c, NOW, 14); self.assertEqual([a['conns'] for a in d['agents']], [['Acme CRM', 'Google Drive']])
+        d = av.add_cloud(dict(areas=[], agents=[], runs=[], routines=[]), c, NOW, 14); self.assertEqual([a['conns'] for a in d['agents']], [['Acme CRM', 'Google Drive']]); self.assertEqual([r['conns'] for r in d['routines']], [['Google Drive'], ['Acme CRM']])
     def test_nothing_imported_changes_nothing(self):
         self.assertEqual(av.add_cloud(dict(areas=[]), None, NOW, 14), dict(areas=[]))
 

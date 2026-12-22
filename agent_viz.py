@@ -261,10 +261,11 @@ def add_cloud(data, cloud, now, days, config=None, places=None):
     for r in rows:
         who = spot(r)
         mine = next(a for a in data['agents'] if a['id'] == who)
-        mine['conns'] = sorted({*mine['conns'], *(c for c in r.get('conns') or [] if isinstance(c, str))})
+        uses = [c for c in r.get('conns') or [] if isinstance(c, str)]
+        mine['conns'] = sorted({*mine['conns'], *uses})
         zone, cron = re.match(r'(?:CRON_TZ=(\S+)\s+)?(.*)', r.get('cron') or '').groups()
         last, nxt = ms(r['last']) if r.get('last') else None, ms(r['next']) if r.get('next') else None
-        data['routines'].append(dict(id=r['id'], agent=who, title=r['name'], enabled=bool(r.get('enabled')), last=last, next=nxt if r.get('enabled') else None,
+        data['routines'].append(dict(id=r['id'], agent=who, title=r['name'], enabled=bool(r.get('enabled')), last=last, next=nxt if r.get('enabled') else None, conns=uses,
             when=f"{cron_words(cron)} ({(zone or 'UTC').split('/')[-1].replace('_', ' ')})" if cron else 'Once'))
         if last and last >= now - days * 864e5:
             data['runs'].append(dict(id='run-' + r['id'], agent=who, t=last, kind='session', title=r['name'], status='failed' if r.get('failed') else 'unknown', routine=r['id'], ask='',

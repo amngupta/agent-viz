@@ -49,5 +49,6 @@ def demo_data():
     return dict(generated=now, days=14, left_out=0, desktop=True, demo=True, areas=[dict(id=p[0], name=p[1], color=p[2], cloud=p[0] == 'cloud0') for p in PROJECTS],
         agents=[dict(id=f'{a[0]}:{a[1]}', area=a[0], name=a[2], kind=a[3], desc='An invented agent for the demo', conns=a[4]) for a in AGENTS],
         runs=sorted(runs, key=lambda r: -r['t']),
-        routines=[dict(id=r[0], agent=r[1], title=r[2], when=r[3], enabled=True, next=now + (r[4] - 5) * H, last=now - 5 * H) for r in ROUTINES])
+        routines=[dict(id=r[0], agent=r[1], title=r[2], when=r[3], enabled=True, next=now + (r[4] - 5) * H, last=now - 5 * H,
+            conns=next(a[4] for a in AGENTS if f'{a[0]}:{a[1]}' == r[1]) if r[1].endswith(':cloud') else []) for r in ROUTINES])
 

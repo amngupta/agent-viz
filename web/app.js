@@ -33,6 +33,7 @@ D.routines.forEach((r) => {
 CONNECTORS.forEach((c) => {
   add({ id: 'cx-' + c, type: 'connector', dept: null, label: c, color: '#c5cddb' });
   AG.filter((a) => a.conns.includes(c)).forEach((a) => links.push([a.id, 'cx-' + c]));
+  D.routines.filter((r) => r.conns?.includes(c)).forEach((r) => links.push(['rt-' + r.id, 'cx-' + c]));
 });
 items.filter((i) => i.type === 'run').forEach((r) => links.push([r.id, r.parent]));
 const runsOf = (d) => items.filter((i) => i.type === 'run' && i.dept === d);
@@ -404,7 +405,7 @@ function tipText(it) {
   if (it.type === 'routine') return `${it.label} · ${it.when}`;
   if (it.type === 'agent') return `${it.label} · ${STATUS[it.agent.status]}`;
   if (it.type === 'core') return 'Claude · click for an overview';
-  return `${it.label} · used by ${links.filter(([, b]) => b === it.id).length} agents`;
+  return `${it.label} · used by ${links.filter(([a, b]) => b === it.id && byId[a].type === 'agent').length} agents`;
 }
 function ago(t) { const m = Math.max(0, Math.round((Date.now() - t) / 6e4)); return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; }
 function select(id, fromPanel) {
@@ -438,7 +439,7 @@ function select(id, fromPanel) {
     h += `<div class="acts">${chat && (r.chat || (D.demo && r.kind === 'session')) ? btn('chatopen', it.id, 'Continue in chat', 'p') : ''}${r.link ? btn('copy', it.id, 'Copy session link', chat ? '' : 'p') : ''}${btn('review', ag.id, 'Show agent')}</div>`;
   } else if (it.type === 'routine') {
     const r = it.routine, fired = runs.filter((x) => x.run.routine === r.id).sort((x, y) => y.t - x.t);
-    h += `<div class="small" style="color:${it.color}">${esc(areaName(it.dept))} · routine</div><h4>${esc(it.label)}</h4>` + kv('Schedule', it.when) + kv('Next run', r.next ? new Date(r.next).toLocaleString([], { day: 'numeric', month: 'short', year: r.next - NOW > 300 * DAY ? 'numeric' : undefined, hour: '2-digit', minute: '2-digit' }) : 'paused') + kv('Last run', r.last ? ago(r.last) : 'never') + kv('Belongs to', byId[it.parent].label);
+    h += `<div class="small" style="color:${it.color}">${esc(areaName(it.dept))} · routine</div><h4>${esc(it.label)}</h4>` + kv('Schedule', it.when) + kv('Next run', r.next ? new Date(r.next).toLocaleString([], { day: 'numeric', month: 'short', year: r.next - NOW > 300 * DAY ? 'numeric' : undefined, hour: '2-digit', minute: '2-digit' }) : 'paused') + kv('Last run', r.last ? ago(r.last) : 'never') + kv('Belongs to', byId[it.parent].label) + (r.conns?.length ? kv('Tools used', r.conns.join(', ')) : '');
     if (fired.length) h += `<div class="sec2">Recent sessions</div>` + fired.map((x) => row(x.id, mark(x) + (x.run.detail || x.label), ago(x.t))).join('');
   } else if (it.type === 'connector') {
     h += `<div class="small muted">Tool</div><h4>${esc(it.label)}</h4><div class="sec2">Used in the last ${DAYS} days by</div>` + links.filter(([, b]) => b === it.id).map(([a]) => row(a, byId[a].label, areaName(byId[a].dept))).join('');
