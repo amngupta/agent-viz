@@ -1,7 +1,9 @@
 // agent-viz page. Everything it shows comes from data.json (see agent_viz.py).
 (async () => {
-const res = await fetch('data.json'); if (!res.ok) throw new Error('data.json: ' + res.status);
-const D = await res.json();
+const load = async () => { const r = await fetch('data.json'); if (!r.ok) throw new Error('data.json: ' + r.status); return r.json(); };
+// When the map updates itself it reloads the page, handing over the new data and what you were looking at.
+let kept = null; try { kept = JSON.parse(sessionStorage.getItem('agent-viz-next')); sessionStorage.removeItem('agent-viz-next'); } catch (e) { }
+const D = kept?.data || await load();
 if (D.demo) { // a hosted demo stays fresh: move its times up to now
   const by = Date.now() - D.generated; D.generated += by; D.runs.forEach((r) => { r.t += by; }); D.routines.forEach((r) => { r.last += by; r.next += by; });
 }
@@ -467,7 +469,38 @@ let start = 'rings'; try { start = localStorage.getItem('agent-viz-view') || 'ri
 items.forEach((it) => { it.T = [0, 0, 0]; });
 setView(['rings', 'areas', 'orbit', 'timeline'].includes(start) ? start : 'rings');
 if (!S.motion) items.forEach((it) => { [it.x, it.y, it.z] = it.T; });
+if (kept) restore(kept.view);
 syncToggles(); syncChips();
 requestAnimationFrame(frame);
+
+// ───────────────────────── Staying up to date ─────────────────────────
+// Area ids follow how busy each project is, so they can change between loads: remember areas by name.
+function view() {
+  const it = byId[S.sel], { names, motion, types, q, zoom, panY, rotX, rotY } = S;
+  return { names, motion, types, q, zoom, panY, rotX, rotY, panX: S.panX - (S.cardShift || 0), area: S.area && areaName(S.area), chat: chat?.current(),
+    sel: it && (it.type === 'agent' ? { area: areaName(it.dept), key: it.id.slice(it.dept.length) } : { id: it.id }), open: [...document.querySelectorAll('#status > details')].map((d) => d.open) };
+}
+function restore(v) {
+  const { area, sel, open, chat: id, ...rest } = v, find = (name) => DEPTS.find((d) => d.name === name)?.id;
+  Object.assign(S, rest); S.area = find(area) || null; $('q').value = S.q;
+  items.forEach((it) => { [it.x, it.y, it.z] = it.T; it.a = visible(it) ? 1 : 0; });
+  const to = sel && (sel.id || find(sel.area) + sel.key); if (byId[to]) select(to);
+  document.querySelectorAll('#status > details').forEach((d, i) => { d.open = open[i]; }); if (id) chat?.resume(id);
+}
+if (!D.demo && ['localhost', '127.0.0.1'].includes(location.hostname)) {
+  const EVERY = 12e4, sign = (d) => JSON.stringify([d.areas.map((a) => a.name), d.agents.map((a) => [a.name, a.conns]), d.runs.map((r) => [r.id, r.status, r.title]).sort(), d.routines.map((r) => [r.id, r.enabled, r.last]), Math.floor(d.generated / 9e5)]);
+  const mine = sign(D); let checked = Date.now(), busy = false, moved = 0, next = null;
+  ['pointermove', 'pointerdown', 'keydown', 'wheel'].forEach((e) => addEventListener(e, () => { moved = Date.now(); }, { passive: true }));
+  const free = () => Date.now() - moved > 5000 && !$('c-text').value && !document.querySelector('#c-log :checked') && !document.activeElement?.matches('input, textarea, select');
+  setInterval(async () => {
+    if (document.hidden || busy) return;
+    if (Date.now() - checked > EVERY) {
+      busy = true;
+      try { const d = await load(); next = sign(d) === mine ? null : d; } catch (e) { /* agent-viz may be restarting: try again later */ }
+      busy = false; checked = Date.now(); $('b-reload').classList.toggle('new', !!next); $('b-reload').textContent = next ? 'Show new' : 'Refresh';
+    }
+    if (next && free()) { try { sessionStorage.setItem('agent-viz-next', JSON.stringify({ data: next, view: view() })); } catch (e) { return; } location.reload(); }
+  }, 1000);
+}
 window.__map = { S, items, lastP: () => lastP, setView, select };
 })().catch((e) => { document.getElementById('loading').textContent = 'The map could not be loaded. Check the terminal where agent-viz is running, then reload.'; console.error(e); });

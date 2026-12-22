@@ -8,6 +8,7 @@ button{font:inherit;color:inherit}
 .top b{color:var(--ink);font-weight:500}.grow{flex:1}
 .dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:7px;vertical-align:1px}.dot.ok{background:var(--good);box-shadow:0 0 8px var(--good)}
 .mini{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;padding:3px 9px;font-size:11px;cursor:pointer;color:var(--dim)}
+.mini.new{color:#fff;border-color:#5b8cff;background:rgba(91,140,255,.28)}
 .mini:hover{color:var(--ink);border-color:rgba(255,255,255,.2)}
 .shell{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;padding:12px;height:calc(100vh - 36px);min-height:640px}
 aside{overflow-y:auto}

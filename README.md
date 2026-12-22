@@ -22,7 +22,7 @@ That opens the map with made-up data. To see your own:
 python3 agent_viz.py
 ```
 
-The first load reads your history, which takes around 10 seconds per gigabyte. After that only changed files are read again, so use **Refresh** whenever you want the latest.
+The first load reads your history, which takes around 10 seconds per gigabyte. After that only changed files are read again, so updates are quick. While the page is visible it looks for changes every two minutes and updates itself, unless you are in the middle of something. **Refresh** does it at once.
 
 ## What you see
 

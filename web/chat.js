@@ -155,6 +155,7 @@ let side = 'chat'; try { side = localStorage.getItem('agent-viz-side') || side; 
 show(side === 'status' ? 'status' : 'chat'); draw(); if (!D.demo) follow();
 
 return {
+  current: () => current, resume: go,
   fresh(area) { const o = [...$('c-place').options].find((x) => x.dataset.area === area); if (o) $('c-place').value = o.value; show('chat'); go(null); $('c-text').focus(); },
   async open(session) { show('chat'); const o = await act('open', { session }); if (o) { go(o.chat); $('c-text').focus(); } },
 };
