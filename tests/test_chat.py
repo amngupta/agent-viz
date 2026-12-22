@@ -42,6 +42,8 @@ class ChatTest(unittest.TestCase):
         self.send('hello'); got = self.idle()
         self.assertIn('--permission-prompt-tool stdio --permission-mode manual', self.texts(got)[0])
         self.assertEqual(self.texts(self.c.poll(dict(after=0), 1)['events'], 'delta'), [])
+    def test_auto_is_passed_on(self):
+        self.send('hello', place='p', mode='auto'); self.assertIn('--permission-prompt-tool stdio --permission-mode auto', self.texts(self.idle())[0])
     def test_nothing_is_allowed_without_an_answer(self):
         for allow, word in ((True, '"allow"'), (False, '"deny"')):
             c = self.send('ask'); self.until(lambda e: e['type'] == 'ask'); self.assertEqual(self.c.chats[c].state, 'asking')

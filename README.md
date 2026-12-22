@@ -45,7 +45,7 @@ python3 agent_viz.py --chat
 This adds a chat panel next to the map. Pick a project, write a message, and Claude Code works in that project's folder. You can also click a session on the map and choose **Continue in chat**.
 
 - It needs the `claude` command, signed in (`claude auth login`). Chats use your own Claude Code settings and count towards your usage.
-- Claude asks before it changes anything, and you allow or decline each step in the page. **Allow file edits** and **Plan only** are the other choices. Permission rules in your Claude Code settings still apply, and there is no option to skip permissions altogether.
+- Claude asks before it changes anything, and you allow or decline each step in the page. **Allow file edits** and **Plan only** are other choices. **Auto** runs most steps without asking: Claude Code's own automatic check reviews them and blocks risky ones. It can make mistakes, so keep the default for sensitive work. Permission rules in your Claude Code settings still apply, and there is no option to skip permissions altogether.
 - Continuing a session works on a copy, so the original stays as it was, including its "waiting" status.
 - Open chats end when you stop agent-viz. They are saved as normal Claude Code sessions, so **Refresh** puts them on the map.
 - Text only for now: no attachments, and settings are fixed once a chat has started.

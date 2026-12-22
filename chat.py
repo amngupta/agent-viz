@@ -2,12 +2,13 @@
 
 Each open chat is one `claude` process that reads and writes JSON lines, so it
 uses your own Claude Code sign-in, settings and usage. Nothing here approves an
-action by itself: whatever Claude Code asks about is passed to the page.
+action by itself: whatever Claude Code asks about is passed to the page. In
+"auto" mode Claude Code's own check decides most actions instead of asking.
 """
 import hashlib, hmac, json, os, re, secrets, shutil, subprocess, threading, time
 from collections import deque
 
-MODES = {'manual', 'acceptEdits', 'plan'}  # never bypassPermissions
+MODES = {'manual', 'acceptEdits', 'auto', 'plan'}  # never bypassPermissions
 MODELS = {'', 'opus', 'sonnet', 'haiku'}
 MAX_LIVE = 6         # processes kept running; quiet ones are resumed when needed
 MAX_TEXT = 200_000
