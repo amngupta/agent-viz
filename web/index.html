@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-viz</title>
+<meta name="claude:search" content="A map of Claude Code work in deep green glass panels. A glowing Claude core is surrounded by projects, each with its agents, runs, routines and tools, in three views: rings, areas (2D or 3D) and timeline. A sidebar lists sessions waiting for a reply first, then reviews, routines and activity. A read-only snapshot, like mission control for AI agents.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="top">
+  <span><i class="dot ok" id="t-dot"></i>Snapshot <b id="t-stamp"></b></span>
+  <span>Waiting for you <b id="t-wait"></b></span>
+  <span>Agents active in the last 24 h <b id="t-workers"></b></span>
+  <span class="grow"></span>
+  <span class="demo" id="demo" hidden>Made-up demo data</span>
+  <button id="b-reload" class="mini">Refresh</button>
+  <button id="b-reset" class="mini">Reset layout</button>
+</div>
+<div class="shell">
+  <main>
+    <div class="title"><b>agent-viz</b></div>
+    <nav class="tabs" id="tabs" aria-label="Map view"></nav>
+    <div class="chips" id="areas"></div>
+    <div class="chips" id="types"></div>
+    <div class="stage" id="stage">
+      <div class="dim" id="dim" role="group" aria-label="Areas display" hidden><button data-dim="areas">2D</button><button data-dim="orbit">3D</button></div>
+      <canvas id="cv" aria-label="Map of Claude projects with their agents, runs, routines and tools. Hover for names, click for details, drag to pan, scroll to zoom."></canvas>
+      <div class="cover" id="loading">Reading your Claude Code records. The first time can take a little while.</div>
+      <div class="cover" id="empty" hidden><span>No Claude Code sessions found in this period. Try a longer one with --days 60, or see the demo with --demo.</span></div>
+      <div class="tip" id="tip" hidden></div>
+      <div class="card" id="card" hidden></div>
+      <div class="toast" id="toast" role="status" hidden></div>
+      <div class="hint">● run &nbsp; ◆ agent &nbsp; ◎ routine &nbsp; ⬡ tool &nbsp; · &nbsp; orange = waiting for you &nbsp; · &nbsp; click anything for details</div>
+    </div>
+  </main>
+  <aside aria-label="Status">
+    <section>
+      <h3>Waiting for you <span class="cnt" id="l-wait-n"></span></h3>
+      <div id="l-wait" class="list"></div>
+    </section>
+    <details><summary><h3>Ready for review</h3><span class="hintv" id="s-rev"></span></summary><div id="l-rev" class="list"></div></details>
+    <details open><summary><h3>Next routine</h3><span class="hintv" id="s-next"></span></summary><div class="big" id="r-next"></div><div class="small" id="r-next-name"></div></details>
+    <details><summary><h3>Routines</h3><span class="hintv" id="s-rt"></span></summary>
+      <table class="rt"><thead><tr><th>Routine</th><th style="text-align:right">Last run</th></tr></thead><tbody id="r-routines"></tbody></table></details>
+    <details><summary><h3>Active agents</h3><span class="hintv" id="s-deck"></span></summary><div class="deck" id="r-deck"></div></details>
+    <details open><summary><h3 id="h-days">Activity</h3><span class="hintv" id="s-act"></span></summary><div id="l-activity"></div><div class="small muted" id="r-foot" style="margin-top:10px"></div></details>
+  </aside>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

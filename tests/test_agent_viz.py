@@ -1,0 +1,79 @@
+import http.client, json, sys, tempfile, threading, unittest
+from datetime import datetime, timezone
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import agent_viz as av
+from demo import demo_data
+
+NOW = datetime(2026, 1, 15, 12, tzinfo=timezone.utc).timestamp() * 1000
+iso = lambda hours: datetime.fromtimestamp(NOW / 1000 - hours * 3600, timezone.utc).isoformat().replace('+00:00', 'Z')
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name).resolve() / 'home'; self.claude = self.home / '.claude'; self.app = self.home / 'app'
+        self.shop = self.home / 'code/shop'
+        (self.shop / '.git').mkdir(parents=True); (self.shop / 'web').mkdir()
+        (self.shop / '.claude/agents').mkdir(parents=True)
+        (self.shop / '.claude/agents/test-writer.md').write_text('---\nname: test-writer\ndescription: Writes tests\n---\n')
+        (self.shop / '.claude/agents/unused-one.md').write_text('---\ndescription: Never ran\n---\n')
+        self.app.mkdir()
+    def transcript(self, name, cwd, extra=(), hours=1):
+        d = self.claude / 'projects/x'; d.mkdir(parents=True, exist_ok=True)
+        lines = [dict(type='user', cwd=str(cwd), timestamp=iso(hours), message=dict(content='SECRET PROMPT'))] + list(extra)
+        (d / f'{name}.jsonl').write_text('\n'.join(json.dumps(x) for x in lines) + '\nnot json\n')
+    def collect(self, **config):
+        # File times are "now", so only the record times decide what is in range.
+        return av.collect(14, config, self.claude, self.app, self.home, NOW)
+
+class Collect(Fixture):
+    def test_terminal_only(self):
+        use = dict(type='assistant', timestamp=iso(1), message=dict(content=[
+            dict(type='tool_use', id='t1', name='Agent', input=dict(prompt='SECRET', subagent_type='test-writer', description='Cover checkout')),
+            dict(type='tool_use', id='t2', name='mcp__github__list', input={}), dict(type='tool_use', id='t3', name='mcp__ccd_turn__x', input={})]))
+        self.transcript('s1', self.shop, [use, dict(type='custom-title', customTitle='Fix checkout')])
+        d = self.collect(); names = {a['name']: a for a in d['agents']}
+        self.assertEqual([a['name'] for a in d['areas']], ['shop']); self.assertFalse(d['desktop'])
+        self.assertEqual({r['title'] for r in d['runs']}, {'Fix checkout', 'Cover checkout'})
+        self.assertIn('Unused one', names); self.assertEqual(names['Test writer']['desc'], 'Writes tests')
+        self.assertEqual(names['shop sessions']['conns'], ['Github'])
+        self.assertNotIn('SECRET', json.dumps(d)); self.assertNotIn(str(self.home), json.dumps(d))
+    def test_subfolders_and_worktrees_join_their_project(self):
+        self.transcript('a', self.shop / 'web'); self.transcript('b', self.shop / '.claude/worktrees/quiet-fox'); self.transcript('c', self.home / 'code/other')
+        d = self.collect()
+        self.assertEqual(sorted(a['name'] for a in d['areas']), ['other', 'shop'])
+        self.assertEqual(sorted(a['name'] for a in d['agents'] if a['kind'] == 'main'), ['Web', 'other sessions', 'shop sessions'])
+    def test_old_sessions_are_left_out(self):
+        self.transcript('a', self.shop, hours=24 * 20); self.assertEqual(self.collect()['runs'], [])
+    def test_config_names_and_hides(self):
+        self.transcript('a', self.shop); self.transcript('b', self.home / 'code/other')
+        d = self.collect(projects={'~/code/shop': {'name': 'My shop', 'color': '#123456'}}, hide=['~/code/other'])
+        self.assertEqual([(a['name'], a['color']) for a in d['areas']], [('My shop', '#123456')])
+    def test_desktop_records_add_status_and_routines(self):
+        self.transcript('cli1', self.shop)
+        (self.app / 'local_1.json').write_text(json.dumps(dict(sessionId='local_1', cliSessionId='cli1', cwd=str(self.shop), title='Ship it', lastActivityAt=NOW - 1e6, scheduledTaskId='nightly',
+            postTurnSummary=dict(status_category='blocked', status_detail='Ready', needs_action='Open a PR?'))))
+        (self.app / 'scheduled-tasks.json').write_text(json.dumps(dict(scheduledTasks=[dict(id='nightly', displayName='Nightly', cronExpression='0 2 * * *', enabled=True, cwd=str(self.shop))])))
+        d = self.collect(); self.assertEqual(len(d['runs']), 1)
+        self.assertEqual((d['runs'][0]['status'], d['runs'][0]['ask']), ('waiting', 'Open a PR?')); self.assertEqual(d['routines'][0]['when'], 'Daily 02:00')
+
+class Cron(unittest.TestCase):
+    at = datetime(2026, 1, 15, 12, 0)  # a Thursday
+    def next(self, e): return datetime.fromtimestamp(av.cron_next(e, self.at) / 1000)
+    def test_next(self):
+        self.assertEqual(self.next('30 9 * * 1-5'), datetime(2026, 1, 16, 9, 30)); self.assertEqual(self.next('0 18 * * 0'), datetime(2026, 1, 18, 18))
+        self.assertEqual(self.next('0 18 * * 7'), datetime(2026, 1, 18, 18)); self.assertEqual(self.next('*/20 * * * *'), datetime(2026, 1, 15, 12, 20))
+        self.assertEqual(self.next('0 7 * 10,11 *'), datetime(2026, 10, 1, 7)); self.assertIsNone(av.cron_next('nonsense', self.at))
+    def test_words(self):
+        self.assertEqual(av.cron_words('0 11 * * 1-5'), 'Mon–Fri 11:00'); self.assertEqual(av.cron_words('*/5 * * * *'), '*/5 * * * *')
+
+class Server(unittest.TestCase):
+    def test_only_answers_locally_and_serves_known_files(self):
+        s = av.make_server(0, demo_data); threading.Thread(target=s.serve_forever, daemon=True).start(); self.addCleanup(s.server_close); self.addCleanup(s.shutdown)
+        def get(path, host='localhost'):
+            c = http.client.HTTPConnection('127.0.0.1', s.server_port); c.request('GET', path, headers={'Host': host}); r = c.getresponse(); body = r.read(); c.close(); return r.status, body
+        self.assertEqual(get('/')[0], 200); self.assertEqual(get('/data.json', 'evil.example')[0], 403); self.assertEqual(get('/../agent_viz.py')[0], 404)
+        d = json.loads(get('/data.json')[1]); ids = {a['id'] for a in d['agents']}
+        self.assertTrue(d['demo'] and all(r['agent'] in ids for r in d['runs'] + d['routines'])); self.assertEqual(len({r['id'] for r in d['runs']}), len(d['runs']))
+
+if __name__ == '__main__': unittest.main()

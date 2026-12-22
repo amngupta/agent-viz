@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "~/code/my-shop": { "name": "Shop", "color": "#5b8cff" }
+  },
+  "hide": ["~/code/private-project"],
+  "tools": { "my-mcp-server": "Warehouse" }
+}
